@@ -116,7 +116,7 @@ struct YouTubeTab: View {
             HStack(spacing: 18) {
                 Button { browser.web.goBack() } label: { Image(systemName: "chevron.backward") }.disabled(!browser.canGoBack)
                 Button { browser.web.goForward() } label: { Image(systemName: "chevron.forward") }.disabled(!browser.canGoForward)
-                Button { browser.loading ? browser.web.stopLoading() : browser.web.reload() } label: {
+                Button { if browser.loading { browser.web.stopLoading() } else { browser.web.reload() } } label: {
                     Image(systemName: browser.loading ? "xmark" : "arrow.clockwise")
                 }
                 Button { browser.goHome() } label: { Image(systemName: "house") }
