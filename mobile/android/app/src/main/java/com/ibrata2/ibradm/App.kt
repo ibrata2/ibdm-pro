@@ -13,6 +13,7 @@ import kotlin.concurrent.thread
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Prefs.init(this)
         Downloads.load(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(Engine.CHANNEL, L.t("التحميلات", "Downloads"), NotificationManager.IMPORTANCE_LOW))

@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -29,12 +30,16 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import com.yausername.youtubedl_android.YoutubeDL
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
-/** One screen: paste (or share) a link, pick the quality, download. The list below shows every download. */
+/** Four pages: YouTube (browse, watch, download, keeps playing in the background), the downloader (paste or share a
+ * link), my files (play, share, gallery, MP3, delete) and settings. */
 class MainActivity : Activity() {
     private val bg = Color.parseColor("#0E0E11")
     private val card = Color.parseColor("#1A1A1F")
@@ -45,10 +50,17 @@ class MainActivity : Activity() {
     private val green = Color.parseColor("#4CC26B")
 
     private lateinit var link: EditText
+    private lateinit var active: LinearLayout
     private lateinit var list: LinearLayout
     private lateinit var updateBar: TextView
+    private lateinit var youtube: YouTubePage
+    private lateinit var ytDownload: TextView
+    private val pages = mutableListOf<View>()
+    private val tabs = mutableListOf<TextView>()
+    private var tab = 0
     private var mode = "best"
     private val modeButtons = mutableListOf<Pair<String, TextView>>()
+    private val thumbs = HashMap<String, Bitmap?>()
     private val refresh = { render() }
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
@@ -63,11 +75,122 @@ class MainActivity : Activity() {
         setPadding(dp(14), dp(10), dp(14), dp(10)); background = round(color, 12, if (color == card) line else null)
         isClickable = true; setOnClickListener { click() }
     }
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.layoutDirection = if (L.ar) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(14), dp(16), 0) }
+        mode = Prefs.defaultMode
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        val content = FrameLayout(this)
+        root.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        pages += youtubePage()
+        pages += downloaderPage()
+        pages += filesPage()
+        pages += settingsPage()
+        pages.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+
+        // the bar at the bottom
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Color.parseColor("#141418")); setPadding(0, dp(4), 0, dp(4)) }
+        listOf("▶" to "YouTube", "⬇" to L.t("المحمّل", "Downloader"), "📁" to L.t("ملفاتي", "My files"), "⚙" to L.t("الإعدادات", "Settings")).forEachIndexed { i, (icon, name) ->
+            val b = TextView(this).apply {
+                text = "$icon\n$name"; gravity = Gravity.CENTER; textSize = 12f; setPadding(0, dp(6), 0, dp(6))
+                isClickable = true; setOnClickListener { show(i) }
+            }
+            tabs += b
+            nav.addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }
+        root.addView(nav)
+        setContentView(root)
+
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        PlaybackService.onStop = { runOnUiThread { youtube.pause() } }
+        show(0)
+        handle(intent)
+        if (Downloads.jobs.any { it.status == Job.WAITING }) DownloadService.start(this)
+        checkUpdate()
+    }
+
+    private fun show(i: Int) {
+        tab = i
+        pages.forEachIndexed { k, p -> p.visibility = if (k == i) View.VISIBLE else View.GONE }
+        tabs.forEachIndexed { k, t -> t.setTextColor(if (k == i) red else muted); t.typeface = if (k == i) Typeface.DEFAULT_BOLD else Typeface.DEFAULT }
+        if (i == 2) render()
+    }
+
+    // ---------- YouTube ----------
+
+    private fun youtubePage(): View {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.parseColor("#141418"))
+            setPadding(dp(8), dp(6), dp(8), dp(6)); layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        fun icon(s: String, c: () -> Unit) = bar.addView(text(s, 20f, ink).apply {
+            setPadding(dp(12), dp(4), dp(12), dp(4)); isClickable = true; setOnClickListener { c() } })
+        youtube = YouTubePage(this) { url -> runOnUiThread { ytDownload.visibility = if (YouTubePage.videoLink(url) != null) View.VISIBLE else View.GONE } }
+        icon("‹") { youtube.back() }
+        icon("›") { if (youtube.web.canGoForward()) youtube.web.goForward() }
+        icon("⟳") { youtube.web.reload() }
+        icon("⌂") { youtube.home() }
+        bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        ytDownload = button(L.t("⬇ تحميل", "⬇ Download"), red, Color.WHITE) { downloadFromYouTube() }.apply { visibility = View.GONE; setPadding(dp(14), dp(6), dp(14), dp(6)) }
+        bar.addView(ytDownload)
+        v.addView(bar)
+        v.addView(youtube.web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        return v
+    }
+
+    private fun downloadFromYouTube() {
+        val url = YouTubePage.videoLink(youtube.web.url) ?: return
+        val keys = arrayOf("best", "1080", "720", "480", "mp3")
+        val names = arrayOf(L.t("فيديو — أفضل جودة", "Video — best"), "1080p", "720p", "480p", L.t("صوت MP3", "Audio MP3"))
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("تحميل هذا الفيديو", "Download this video"))
+            .setItems(names) { _, w ->
+                Downloads.add(this, Job(url = url, mode = keys[w]))
+                DownloadService.start(this)
+                toast(L.t("بدأ التحميل — شوفه بـ «ملفاتي»", "Download started — see “My files”"))
+            }.show()
+    }
+
+    override fun onBackPressed() {
+        if (tab == 0 && youtube.back()) return
+        if (tab != 0) { show(0); return }
+        @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // leaving the app: a YouTube video that plays keeps going (the page is never paused here); nothing playing → no notification
+        youtube.isPlaying { playing ->
+            if (playing && Prefs.backgroundPlay) {
+                youtube.web.postDelayed({ youtube.play() }, 400)
+                youtube.web.postDelayed({ youtube.play() }, 1500)
+            } else {
+                if (!Prefs.backgroundPlay) youtube.pause()
+                PlaybackService.stop(this)
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Downloads.unwatch(refresh)
+        // started while the app is still on screen (Android does not allow it later); stopped again if nothing plays
+        if (Prefs.backgroundPlay && youtube.web.url != null) try { PlaybackService.start(this) } catch (_: Throwable) { }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PlaybackService.stop(this)
+    }
+
+    // ---------- the downloader ----------
+
+    private fun downloaderPage(): View {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), 0) }
 
         // header: logo, name, "about"
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -108,24 +231,90 @@ class MainActivity : Activity() {
         paintModes()
         box.addView(button(L.t("⬇  تحميل", "⬇  Download"), red, Color.WHITE) { download() }.apply { textSize = 16f },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
-        box.addView(text(L.t("يوتيوب، انستغرام، تيك توك، فيسبوك، X وأي ملف مباشر. تقدر كذلك من أي تطبيق: مشاركة ← IBRA DM.",
-            "YouTube, Instagram, TikTok, Facebook, X and any direct file. Or from any app: Share → IBRA DM."), 11.5f, muted).apply { setPadding(0, dp(10), 0, 0) })
+        box.addView(text(L.t("يوتيوب، انستغرام، تيك توك، فيسبوك، X وأي ملف مباشر. تقدر كذلك من أي تطبيق: مشاركة ← IBRA DM. يوصلك إشعار من يكمل التحميل.",
+            "YouTube, Instagram, TikTok, Facebook, X and any direct file. Or from any app: Share → IBRA DM. You get a notification when it's done."), 11.5f, muted).apply { setPadding(0, dp(10), 0, 0) })
         root.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
 
-        // the downloads
-        val listHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(16), 0, dp(8)) }
-        listHead.addView(text(L.t("التحميلات", "Downloads"), 16f, ink, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        listHead.addView(button(L.t("حذف المكتملة", "Clear finished")) { clearFinished() }.apply { textSize = 12f; setPadding(dp(10), dp(6), dp(10), dp(6)) })
-        root.addView(listHead)
+        // what is downloading now
+        root.addView(text(L.t("جاري التحميل", "Downloading now"), 16f, ink, true).apply { setPadding(0, dp(16), 0, dp(8)) })
+        active = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
+        root.addView(ScrollView(this).apply { addView(active) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        return root
+    }
+
+    // ---------- my files ----------
+
+    private fun filesPage(): View {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), 0) }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(10)) }
+        head.addView(text(L.t("ملفاتي", "My files"), 20f, ink, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        head.addView(button(L.t("حذف المكتملة من القائمة", "Clear finished")) { clearFinished() }.apply { textSize = 12f; setPadding(dp(10), dp(6), dp(10), dp(6)) })
+        root.addView(head)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        return root
+    }
 
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        handle(intent)
-        if (Downloads.jobs.any { it.status == Job.WAITING }) DownloadService.start(this)
-        checkUpdate()
+    // ---------- settings ----------
+
+    private fun settingsPage(): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(24)) }
+        col.addView(text(L.t("الإعدادات", "Settings"), 20f, ink, true).apply { setPadding(0, 0, 0, dp(10)) })
+        fun section(s: String) = col.addView(text(s, 13f, muted, true).apply { setPadding(dp(4), dp(14), dp(4), dp(6)) })
+        fun item(title: String, value: () -> String, click: (TextView) -> Unit) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = round(card, 12, line); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            r.addView(text(title, 14f, ink), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            val v = text(value(), 13f, red, true)
+            r.addView(v)
+            r.setOnClickListener { click(v) }
+            col.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+        }
+        fun choice(title: String, keys: Array<String>, names: Array<String>, get: () -> String, set: (String) -> Unit) =
+            item(title, { names[keys.indexOf(get()).coerceAtLeast(0)] }) { v ->
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title)
+                    .setSingleChoiceItems(names, keys.indexOf(get())) { d, w -> set(keys[w]); v.text = names[w]; d.dismiss() }.show()
+            }
+        fun toggle(title: String, get: () -> Boolean, set: (Boolean) -> Unit) =
+            item(title, { if (get()) L.t("مفعّل", "On") else L.t("مطفّأ", "Off") }) { v -> set(!get()); v.text = if (get()) L.t("مفعّل", "On") else L.t("مطفّأ", "Off") }
+
+        section(L.t("التحميل", "Downloading"))
+        choice(L.t("الجودة الافتراضية", "Default quality"), arrayOf("best", "1080", "720", "480", "mp3"),
+            arrayOf(L.t("أفضل جودة", "Best"), "1080p", "720p", "480p", "MP3"), { Prefs.defaultMode }) { Prefs.defaultMode = it; mode = it; paintModes() }
+        choice(L.t("جودة MP3", "MP3 quality"), arrayOf("0", "320K", "192K", "128K"),
+            arrayOf(L.t("أعلى جودة", "Highest"), "320 kbps", "192 kbps", "128 kbps"), { Prefs.mp3Quality }) { Prefs.mp3Quality = it }
+        choice(L.t("أجزاء بنفس الوقت", "Pieces at once"), arrayOf("2", "4", "8", "16"), arrayOf("2", "4", "8", "16"),
+            { Prefs.connections.toString() }) { Prefs.connections = it.toInt() }
+        toggle(L.t("حفظ الفيديو بالاستوديو تلقائياً", "Save videos to the gallery automatically"), { Prefs.autoGallery }) { Prefs.autoGallery = it }
+        toggle(L.t("لصق الرابط من الحافظة تلقائياً", "Paste the link from the clipboard automatically"), { Prefs.autoPaste }) { Prefs.autoPaste = it }
+        item(L.t("مكان الملفات", "Where files go"), { "Download/IBRA Download Manager" }) { }
+
+        section(L.t("الإشعارات والتشغيل", "Notifications and playback"))
+        toggle(L.t("إشعار من يكمل التحميل", "Notify when a download is done"), { Prefs.notify }) { Prefs.notify = it }
+        toggle(L.t("يوتيوب يكمل بالخلفية", "YouTube keeps playing in the background"), { Prefs.backgroundPlay }) { Prefs.backgroundPlay = it }
+
+        section("YouTube")
+        choice(L.t("صفحة البداية", "Start page"), arrayOf("https://m.youtube.com/", "https://music.youtube.com/"), arrayOf("YouTube", "YouTube Music"),
+            { Prefs.youtubeHome }) { Prefs.youtubeHome = it; youtube.home() }
+        item(L.t("مسح بيانات يوتيوب (تسجيل الخروج)", "Clear YouTube data (sign out)"), { "" }) {
+            CookieManager.getInstance().removeAllCookies(null)
+            WebStorage.getInstance().deleteAllData()
+            youtube.web.clearCache(true)
+            youtube.home()
+            toast(L.t("تم المسح", "Cleared"))
+        }
+
+        section(L.t("المحرّك", "Engine"))
+        item(L.t("تحديث محرّك التحميل", "Update the download engine"), { "yt-dlp" }) { v ->
+            v.text = "…"
+            thread {
+                val r = try { Engine.await(); YoutubeDL.getInstance().updateYoutubeDL(this, YoutubeDL.UpdateChannel.STABLE); L.t("تم ✓", "Done ✓") }
+                        catch (e: Throwable) { L.t("تعذّر", "Failed") }
+                runOnUiThread { v.text = r }
+            }
+        }
+        section(L.t("حول", "About"))
+        item(L.t("حول التطبيق", "About"), { BuildConfig.VERSION_NAME }) { about() }
+        return ScrollView(this).apply { addView(col) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -137,20 +326,17 @@ class MainActivity : Activity() {
         super.onResume()
         Downloads.watch(refresh)
         render()
-        if (link.text.isEmpty()) paste(false)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        Downloads.unwatch(refresh)
+        if (link.text.isEmpty() && Prefs.autoPaste) paste(false)
     }
 
     /** A link shared from another app (YouTube "Share", the browser…) or opened from the test tools. */
     private fun handle(intent: Intent?) {
         if (intent == null) return
+        when (intent.getStringExtra("tab")) { "youtube" -> show(0); "downloader" -> show(1); "files" -> show(2); "settings" -> show(3) }
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.dataString ?: return
         val url = Regex("https?://\\S+").find(shared)?.value ?: return
         link.setText(url)
+        show(1)
         intent.getStringExtra("mode")?.let { mode = it; paintModes() }
         if (intent.getBooleanExtra("start", false)) download()
     }
@@ -186,28 +372,48 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
-        list.removeAllViews()
         val jobs = synchronized(Downloads.jobs) { Downloads.jobs.toList() }
+        active.removeAllViews()
+        val now = jobs.filter { it.active }
+        if (now.isEmpty()) active.addView(text(L.t("لا يوجد تحميل الآن. الملفات المكتملة بـ «ملفاتي».", "Nothing downloading. Finished files are in “My files”."), 13f, muted))
+        for (j in now) active.addView(row(j), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        list.removeAllViews()
         if (jobs.isEmpty()) {
-            list.addView(text(L.t("لا توجد تحميلات بعد.", "No downloads yet."), 13f, muted).apply { setPadding(0, dp(8), 0, 0) })
+            list.addView(text(L.t("لا توجد ملفات بعد.", "No files yet."), 13f, muted).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
         for (j in jobs) list.addView(row(j), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
     }
 
     private fun row(j: Job): View {
-        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(card, 14, line); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = round(card, 14, line); setPadding(dp(10), dp(10), dp(12), dp(10)) }
+        // small picture: a frame of the video, the picture itself, or an icon
+        val pic = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = round(Color.parseColor("#26262C"), 10); clipToOutline = true }
+        val icon = text(when { j.status != Job.DONE -> "⬇"; Media.isAudio(j.mime) -> "♪"; Media.isVideo(j.mime) -> "▶"; else -> "📄" }, 22f, muted).apply { gravity = Gravity.CENTER }
+        val frame = FrameLayout(this)
+        frame.addView(icon, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        frame.addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        outer.addView(frame, LinearLayout.LayoutParams(dp(70), dp(70)).apply { marginEnd = dp(10) })
+        val uri = j.uri
+        if (j.status == Job.DONE && uri != null && (Media.isVideo(j.mime) || j.mime?.startsWith("image/") == true)) {
+            if (thumbs.containsKey(uri)) pic.setImageBitmap(thumbs[uri])
+            else thread { val b = Media.thumbnail(this, Uri.parse(uri)); thumbs[uri] = b; runOnUiThread { pic.setImageBitmap(b) } }
+            frame.setOnClickListener { open(j) }
+        }
+
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        outer.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val name = j.title.ifEmpty { j.url }
         v.addView(text(name, 14f, ink, true).apply { maxLines = 2; textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
         val modeName = when (j.mode) { "mp3" -> "MP3"; "best" -> L.t("أفضل جودة", "Best"); else -> j.mode + "p" }
         val status = when (j.status) {
             Job.WAITING -> L.t("بالانتظار", "Waiting") to muted
             Job.RUNNING -> (j.detail.ifEmpty { L.t("جاري التحميل", "Downloading") }) to red
-            Job.DONE -> (L.t("مكتمل", "Complete") + " — " + j.detail) to green
+            Job.DONE -> j.detail to green
             Job.CANCELLED -> L.t("أُلغي", "Cancelled") to muted
             else -> (L.t("فشل: ", "Failed: ") + (j.error ?: "")) to red
         }
-        v.addView(text("$modeName · ${status.first}", 12f, status.second).apply { setPadding(0, dp(4), 0, 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+        v.addView(text("$modeName · ${status.first}", 12f, status.second).apply { setPadding(0, dp(4), 0, 0); maxLines = 3; textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
         if (j.status == Job.RUNNING) {
             val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 1000; progress = (j.progress * 10).toInt(); isIndeterminate = j.progress <= 0f
@@ -220,9 +426,9 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
         when (j.status) {
             Job.DONE -> {
-                act(L.t("فتح", "Open")) { open(j) }
+                act(if (Media.isVideo(j.mime) || Media.isAudio(j.mime)) L.t("▶ تشغيل", "▶ Play") else L.t("فتح", "Open")) { open(j) }
                 act(L.t("مشاركة", "Share")) { share(j) }
-                act(L.t("إزالة", "Remove")) { Downloads.remove(this, j) }
+                act("⋯") { more(j) }
             }
             Job.WAITING, Job.RUNNING -> act(L.t("إلغاء", "Cancel")) { DownloadService.cancel(this, j) }
             else -> {
@@ -230,21 +436,70 @@ class MainActivity : Activity() {
                 act(L.t("إزالة", "Remove")) { Downloads.remove(this, j) }
             }
         }
-        v.addView(actions)
-        return v
+        v.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(actions) })
+        return outer
     }
 
+    /** Plays videos and sounds in the app; other files open in the app that handles them. */
     private fun open(j: Job) {
+        if (Media.isVideo(j.mime) || Media.isAudio(j.mime)) {
+            startActivity(Intent(this, PlayerActivity::class.java).putExtra("uri", j.uri).putExtra("title", j.title))
+            return
+        }
+        openWith(j)
+    }
+
+    private fun openWith(j: Job) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(j.uri), j.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (e: Exception) {
-            Toast.makeText(this, L.t("لا يوجد تطبيق يفتح هذا الملف", "No app can open this file"), Toast.LENGTH_SHORT).show()
+            toast(L.t("لا يوجد تطبيق يفتح هذا الملف", "No app can open this file"))
         }
     }
 
+    /** Instagram, WhatsApp, Telegram, Bluetooth, Nearby Share… */
     private fun share(j: Job) {
         val i = Intent(Intent.ACTION_SEND).setType(j.mime ?: "*/*").putExtra(Intent.EXTRA_STREAM, Uri.parse(j.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         startActivity(Intent.createChooser(i, L.t("مشاركة", "Share")))
+    }
+
+    private fun more(j: Job) {
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items += L.t("فتح بتطبيق آخر", "Open with another app") to { openWith(j) }
+        if (Media.isVideo(j.mime)) items += L.t("حفظ بالاستوديو", "Save to the gallery") to {
+            thread {
+                val ok = try { Media.toGallery(this, Uri.parse(j.uri), j.detail.substringBefore(" — ").ifEmpty { j.title + ".mp4" }, j.mime ?: "video/mp4"); true } catch (_: Throwable) { false }
+                runOnUiThread { toast(if (ok) L.t("تم الحفظ بالاستوديو ✓", "Saved to the gallery ✓") else L.t("تعذّر الحفظ", "Couldn't save")) }
+            }
+        }
+        if ((Media.isVideo(j.mime) || Media.isAudio(j.mime)) && j.mime != "audio/mpeg") items += L.t("تحويل إلى MP3", "Convert to MP3") to { toMp3(j) }
+        items += L.t("حذف الملف", "Delete the file") to {
+            try { contentResolver.delete(Uri.parse(j.uri), null, null) } catch (_: Throwable) { }
+            Downloads.remove(this, j)
+        }
+        items += L.t("إزالة من القائمة فقط", "Remove from the list only") to { Downloads.remove(this, j) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(j.title).setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+    }
+
+    /** A new MP3 next to the video (shown at the top of the list). */
+    private fun toMp3(j: Job) {
+        val job = Job(url = j.url, mode = "mp3", title = j.title, status = Job.RUNNING, detail = L.t("جاري التحويل إلى MP3…", "Converting to MP3…"))
+        Downloads.add(this, job)
+        thread {
+            try {
+                val name = j.detail.substringBefore(" — ").ifEmpty { j.title }
+                val mp3 = Media.toMp3(this, Uri.parse(j.uri), name)
+                val uri = publishFile(this, mp3, "audio/mpeg")
+                job.uri = uri.toString(); job.mime = "audio/mpeg"; job.title = mp3.nameWithoutExtension
+                job.status = Job.DONE; job.progress = 100f; job.detail = mp3.name + " — " + size(mp3.length())
+                mp3.delete()
+            } catch (e: Throwable) {
+                job.status = Job.FAILED; job.error = L.t("تعذّر التحويل: ", "Couldn't convert: ") + (e.message ?: ""); job.detail = ""
+            }
+            Downloads.save(this)
+            Downloads.changed()
+        }
     }
 
     private fun about() {

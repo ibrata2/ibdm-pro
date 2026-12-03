@@ -418,6 +418,9 @@ jobs:
             adb exec-out screencap -p > shots/3-after.png ; sleep 120
             adb shell am start -n com.ibrata2.ibradm/.MainActivity ; sleep 3
             adb exec-out screencap -p > shots/4-later.png
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab files ; sleep 4 ; adb exec-out screencap -p > shots/5-files.png
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab settings ; sleep 2 ; adb exec-out screencap -p > shots/6-settings.png
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab youtube ; sleep 8 ; adb exec-out screencap -p > shots/7-youtube.png
             adb shell content query --uri content://media/external/downloads --projection _display_name:_size:relative_path || true
             adb logcat -d | grep -iE "IBRA|youtubedl|AndroidRuntime" | tail -60 || true
       - uses: actions/upload-artifact@v4

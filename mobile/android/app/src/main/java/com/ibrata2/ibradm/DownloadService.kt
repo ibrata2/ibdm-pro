@@ -85,10 +85,10 @@ class DownloadService : Service() {
             addOption("--no-playlist")
             addOption("--no-mtime")
             addOption("--newline")
-            addOption("-N", "4") // streams (Dailymotion, Instagram…) come in pieces: 4 at a time
+            addOption("-N", Prefs.connections.toString()) // streams (Dailymotion, Instagram…) come in pieces: 4 at a time
             addOption("-o", dir.absolutePath + "/%(title).120B.%(ext)s")
             when (job.mode) {
-                "mp3" -> { addOption("-f", "bestaudio/best"); addOption("-x"); addOption("--audio-format", "mp3"); addOption("--audio-quality", "0") }
+                "mp3" -> { addOption("-f", "bestaudio/best"); addOption("-x"); addOption("--audio-format", "mp3"); addOption("--audio-quality", Prefs.mp3Quality) }
                 "best" -> { addOption("-f", "bv*+ba/b"); addOption("-S", "res,ext:mp4:m4a"); addOption("--merge-output-format", "mp4") }
                 else -> { addOption("-f", "bv*+ba/b"); addOption("-S", "res:${job.mode},ext:mp4:m4a"); addOption("--merge-output-format", "mp4") }
             }
@@ -126,7 +126,8 @@ class DownloadService : Service() {
             job.detail = L.t("جاري الحفظ…", "Saving…")
             Downloads.changed()
             val mime = mimeOf(file.name)
-            val uri = publish(file, mime)
+            val uri = publishFile(this, file, mime)
+            if (Prefs.autoGallery && Media.isVideo(mime)) try { Media.toGallery(this, uri, file.name, mime) } catch (_: Throwable) { }
             job.uri = uri.toString()
             job.mime = mime
             job.title = file.nameWithoutExtension
@@ -141,27 +142,12 @@ class DownloadService : Service() {
         }
     }
 
-    /** Copies the finished file into Downloads/IBRA Download Manager (no storage permission needed). */
-    private fun publish(file: File, mime: String): Uri {
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore")
-        contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out, 256 * 1024) } }
-        values.clear()
-        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-        contentResolver.update(uri, values, null, null)
-        return uri
-    }
-
     private fun fail(job: Job, message: String) {
         job.status = Job.FAILED
         job.error = message
         job.detail = ""
         Downloads.changed()
+        if (!Prefs.notify) return
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(job.id.hashCode(), Notification.Builder(this, Engine.CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_notify).setContentTitle(L.t("فشل التحميل", "Download failed"))
@@ -170,6 +156,7 @@ class DownloadService : Service() {
     }
 
     private fun done(job: Job) {
+        if (!Prefs.notify) return
         val nm = getSystemService(NotificationManager::class.java)
         val open = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(job.uri), job.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(this, job.id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -242,4 +229,21 @@ fun withRealType(f: File): File {
     }
     val named = File(f.parentFile, f.nameWithoutExtension + "." + real)
     return if (f.renameTo(named)) named else f
+}
+
+/** Copies a finished file into Downloads/IBRA Download Manager (no storage permission needed). */
+fun publishFile(ctx: Context, file: File, mime: String): Uri {
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + DownloadService.FOLDER)
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val r = ctx.contentResolver
+    val uri = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore")
+    r.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out, 256 * 1024) } }
+    values.clear()
+    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+    r.update(uri, values, null, null)
+    return uri
 }
