@@ -33,6 +33,15 @@
     },
     {
       "matches": [
+        "*://*.youtube.com/*"
+      ],
+      "js": [
+        "adskip.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "<all_urls>"
       ],
       "js": [

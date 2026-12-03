@@ -38,6 +38,7 @@ var IBDM_EN = {
   'مدير التحميل': 'Download manager',
   'جاري الاتصال بالبرنامج…': 'Connecting to the app…',
   'التقاط التحميلات من المتصفح': 'Catch downloads from the browser',
+  'تخطّي إعلانات يوتيوب تلقائياً': 'Skip YouTube ads automatically',
   'الفيديوهات في هذه الصفحة': 'Videos on this page',
   'تحميل فيديو هذه الصفحة': "Download this page's video",
   'برمجة و تطوير': 'Programmed and developed by',

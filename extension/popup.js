@@ -79,6 +79,10 @@ function send(opts, tab, btn) {
   });
 }
 
+// YouTube ads: skipped by themselves (on unless turned off here)
+api.storage.local.get('adSkip').then(r => { $('adSkip').checked = r.adSkip !== false; }).catch(() => { $('adSkip').checked = true; });
+$('adSkip').addEventListener('change', e => { api.storage.local.set({ adSkip: e.target.checked }); });
+
 $('capture').addEventListener('change', async e => {
   await api.runtime.sendMessage({ cmd: 'pause', paused: !e.target.checked });
 });
