@@ -7,6 +7,9 @@ packages:
   YouTubeKit:
     url: https://github.com/alexeichhorn/YouTubeKit
     from: 0.4.9
+  SwiftLAME:
+    url: https://github.com/hidden-spectrum/swiftlame
+    revision: 45d1b021c2bd2bbd38b9669934c0584cda0d1b6b
 targets:
   IBRA:
     type: application
@@ -14,6 +17,7 @@ targets:
     sources: [IBRA]
     dependencies:
       - package: YouTubeKit
+      - package: SwiftLAME
     info:
       path: IBRA/Info.plist
       properties:

@@ -30,7 +30,7 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 let p = Player.shared
-                guard !p.inPiP, p.player.currentItem != nil else { return }
+                guard !p.inPiP, p.player.currentItem != nil, Prefs.backgroundPlay else { return }
                 p.controller?.player = nil
                 if p.wasPlaying { p.player.play() }
             }

@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Photos
+import SwiftLAME
 import UIKit
 import YouTubeKit
 
@@ -22,6 +23,7 @@ struct Job: Identifiable, Codable, Equatable {
     var error: String?
     var isVideo: Bool { ["mp4", "mov", "m4v"].contains((file as NSString?)?.pathExtension.lowercased() ?? "") }
     /// Plays in the app's player (picture and/or sound).
+    var isAudio: Bool { ["m4a", "mp3", "aac", "wav", "opus", "ogg"].contains((file as NSString?)?.pathExtension.lowercased() ?? "") }
     var isPlayable: Bool { ["mp4", "mov", "m4v", "m4a", "mp3", "aac", "wav", "3gp"].contains((file as NSString?)?.pathExtension.lowercased() ?? "") }
 }
 
@@ -61,7 +63,11 @@ final class Downloader: NSObject, ObservableObject {
     }
 
     func retry(_ id: Job.ID) { update(id) { $0.status = .waiting; $0.error = nil }; pump() }
-    func remove(_ id: Job.ID) { jobs.removeAll { $0.id == id }; save() }
+    func remove(_ id: Job.ID, deleteFile: Bool = false) {
+        if deleteFile, let j = jobs.first(where: { $0.id == id }), let p = path(j) { try? FileManager.default.removeItem(at: p) }
+        jobs.removeAll { $0.id == id }
+        save()
+    }
     func clearFinished() { jobs.removeAll { $0.status != .waiting && $0.status != .running }; save() }
     func path(_ j: Job) -> URL? { j.file.map { Downloader.folder.appendingPathComponent($0) } }
 
@@ -114,36 +120,48 @@ final class Downloader: NSObject, ObservableObject {
                 }
                 let title = (try? await yt.metadata)?.title ?? yt.videoID
                 update(job.id) { $0.title = title }
-                if job.mode != "audio" {
+                if job.mode == "video" {
                     // Best picture: YouTube keeps sound and picture apart above 360p, so take the best phone-playable
                     // MP4 picture (up to 1080p) and the M4A sound, and put them together on the phone.
                     let combined = streams.filterVideoAndAudio().filter { $0.isNativelyPlayable }.highestResolutionStream()
-                    let picture = streams.filterVideoOnly().filter { $0.isNativelyPlayable && $0.fileExtension == .mp4 && ($0.videoResolution ?? 0) <= 1080 }.highestResolutionStream()
+                    let picture = streams.filterVideoOnly().filter { $0.isNativelyPlayable && $0.fileExtension == .mp4 && ($0.videoResolution ?? 0) <= Prefs.maxQuality }.highestResolutionStream()
                     let sound = streams.filterAudioOnly().filter { $0.fileExtension == .m4a }.highestAudioBitrateStream()
+                    let target = Downloader.unique(Downloader.folder.appendingPathComponent(Downloader.clean(title) + ".mp4"))
                     if let picture, let sound, (picture.videoResolution ?? 0) > (combined?.videoResolution ?? 0) {
                         update(job.id) { $0.detail = t("تحميل الصورة…", "Downloading the picture…") }
-                        let (v, _) = try await download(picture.url)
-                        if jobs.first(where: { $0.id == job.id })?.status == .cancelled { return finished() }
+                        let v = try await downloadChunked(picture.url, id: job.id, from: 0, span: 0.8)
                         update(job.id) { $0.detail = t("تحميل الصوت…", "Downloading the sound…") }
-                        let (a, _) = try await download(sound.url)
-                        if jobs.first(where: { $0.id == job.id })?.status == .cancelled { return finished() }
+                        let a = try await downloadChunked(sound.url, id: job.id, from: 0.8, span: 0.15)
                         update(job.id) { $0.detail = t("جاري دمج الصورة والصوت…", "Putting picture and sound together…") }
-                        let target = Downloader.unique(Downloader.folder.appendingPathComponent(Downloader.clean(title) + ".mp4"))
                         try await Downloader.merge(video: v, audio: a, to: target)
                         try? FileManager.default.removeItem(at: v); try? FileManager.default.removeItem(at: a)
-                        complete(job, target)
-                        return finished()
+                    } else {
+                        guard let combined else { throw Failure(t("لم يتم العثور على جودة يمكن تحميلها", "No downloadable quality was found")) }
+                        update(job.id) { $0.detail = t("جاري التحميل…", "Downloading…") }
+                        let f = try await downloadChunked(combined.url, id: job.id)
+                        try FileManager.default.moveItem(at: f, to: target)
                     }
-                    guard let combined else { throw Failure(t("لم يتم العثور على جودة يمكن تحميلها", "No downloadable quality was found")) }
-                    source = combined.url
-                    name = Downloader.clean(title) + "." + combined.fileExtension.rawValue
+                    try Downloader.mustBeMedia(target)
+                    complete(job, target)
+                    return finished()
                 } else {
                     guard let sound = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream()
                         ?? streams.filterAudioOnly().highestAudioBitrateStream() else {
                         throw Failure(t("لم يتم العثور على صوت يمكن تحميله", "No downloadable sound was found"))
                     }
-                    source = sound.url
-                    name = Downloader.clean(title) + "." + sound.fileExtension.rawValue
+                    update(job.id) { $0.detail = t("تحميل الصوت…", "Downloading the sound…") }
+                    let f = try await downloadChunked(sound.url, id: job.id, from: 0, span: job.mode == "mp3" ? 0.7 : 1)
+                    var target = Downloader.unique(Downloader.folder.appendingPathComponent(Downloader.clean(title) + "." + sound.fileExtension.rawValue))
+                    try FileManager.default.moveItem(at: f, to: target)
+                    try Downloader.mustBeMedia(target)
+                    if job.mode == "mp3" {
+                        update(job.id) { $0.detail = t("جاري التحويل إلى MP3…", "Converting to MP3…"); $0.progress = 0.75 }
+                        let mp3 = try await Downloader.toMP3(target, title: title)
+                        try? FileManager.default.removeItem(at: target)
+                        target = mp3
+                    }
+                    complete(job, target)
+                    return finished()
                 }
             }
             var referer: URL?
@@ -245,8 +263,14 @@ final class Downloader: NSObject, ObservableObject {
                 } else if ext.isEmpty, lookedInPage {
                     fileName += ".mp4"
                 }
-                let target = Downloader.unique(Downloader.folder.appendingPathComponent(fileName))
+                var target = Downloader.unique(Downloader.folder.appendingPathComponent(fileName))
                 try FileManager.default.moveItem(at: temp, to: target)
+                if job.mode == "mp3", let k = kind, Downloader.mediaKinds.contains(k), k != "mp3" {
+                    update(job.id) { $0.detail = t("جاري التحويل إلى MP3…", "Converting to MP3…") }
+                    let mp3 = try await Downloader.toMP3(target, title: (target.lastPathComponent as NSString).deletingPathExtension)
+                    try? FileManager.default.removeItem(at: target)
+                    target = mp3
+                }
                 complete(job, target)
                 break
             }
@@ -254,6 +278,7 @@ final class Downloader: NSObject, ObservableObject {
             if jobs.first(where: { $0.id == job.id })?.status != .cancelled {
                 let message = (error as? Failure)?.message ?? (error as? URLError)?.localizedDescription ?? error.localizedDescription
                 update(job.id) { $0.status = .failed; $0.error = message; $0.detail = "" }
+                Notify.post(t("تعذّر التحميل", "Download failed"), message)
             }
         }
         finished()
@@ -266,6 +291,29 @@ final class Downloader: NSObject, ObservableObject {
             if $0.title.isEmpty { $0.title = (target.lastPathComponent as NSString).deletingPathExtension }
             $0.detail = target.lastPathComponent + " — " + ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
         }
+        Notify.post(t("اكتمل التحميل ✓", "Download complete ✓"), target.lastPathComponent)
+        if Prefs.autoPhotos, ["mp4", "mov", "m4v"].contains(target.pathExtension.lowercased()), let j = jobs.first(where: { $0.id == job.id }) {
+            saveToPhotos(j) { _ in }
+        }
+    }
+
+    /// Settings → "Delete all files": empties the app's folder and the list.
+    func deleteAll() {
+        for j in jobs where j.status == .running || j.status == .waiting { cancel(j.id) }
+        let fm = FileManager.default
+        for f in (try? fm.contentsOfDirectory(at: Downloader.folder, includingPropertiesForKeys: nil)) ?? [] where f.lastPathComponent != ".downloads.json" {
+            try? fm.removeItem(at: f)
+        }
+        jobs.removeAll()
+        save()
+    }
+
+    /// The space the downloaded files take.
+    var usedSpace: String {
+        let fm = FileManager.default
+        let total = ((try? fm.contentsOfDirectory(at: Downloader.folder, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
+            .reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
     }
 
     /// Picture + sound into one MP4, without re-encoding (fast, same quality).
@@ -470,5 +518,99 @@ extension Downloader {
         }
         bytes.task.cancel()
         return (resp.url ?? url, url.deletingPathExtension().lastPathComponent, ua)
+    }
+}
+
+
+extension Downloader {
+    /// YouTube sends its files slowly to a player that asks for the whole file at once, so it is fetched in pieces
+    /// of 10 MB (like YouTube's own player). Returns a temporary file.
+    func downloadChunked(_ url: URL, id: Job.ID, from: Double = 0, span: Double = 1) async throws -> URL {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        FileManager.default.createFile(atPath: tmp.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: tmp)
+        defer { try? handle.close() }
+        let piece: Int64 = 10_000_000
+        var start: Int64 = 0
+        var total: Int64 = -1
+        while total < 0 || start < total {
+            if jobs.first(where: { $0.id == id })?.status == .cancelled { throw CancellationError() }
+            var req = URLRequest(url: url)
+            req.setValue(Downloader.userAgent, forHTTPHeaderField: "User-Agent")
+            req.setValue("bytes=\(start)-\(start + piece - 1)", forHTTPHeaderField: "Range")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 200 { try handle.write(contentsOf: data); break }
+            guard code == 206 else { throw Failure(t("يوتيوب رفض التحميل", "YouTube refused the download") + " (\(code))") }
+            if total < 0, let range = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range"),
+               let slash = range.lastIndex(of: "/"), let n = Int64(range[range.index(after: slash)...]) { total = n }
+            if data.isEmpty { break }
+            try handle.write(contentsOf: data)
+            start += Int64(data.count)
+            if total > 0 { let p = Double(start) / Double(total); update(id) { $0.progress = from + span * p } }
+            if total < 0 { break }
+        }
+        return tmp
+    }
+
+    /// A saved file must really be a video or a sound; anything else (a web page, an error, a piece) is thrown away.
+    static func mustBeMedia(_ file: URL) throws {
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int64) ?? 0
+        guard size > 0, let k = sniff(file), mediaKinds.contains(k) else {
+            try? FileManager.default.removeItem(at: file)
+            throw Failure(t("الملف اللي وصل مو فيديو ولا صوت — الموقع رفض يعطيه. جرّب مرة ثانية بعد شوية.",
+                            "What arrived is not a video or a sound — the site refused to give it. Try again in a while."))
+        }
+    }
+
+    /// Video or sound → MP3 (the sound is taken out on the phone, then made MP3 with the LAME encoder).
+    static func toMP3(_ source: URL, title: String) async throws -> URL {
+        let out = unique(folder.appendingPathComponent(clean(title) + ".mp3"))
+        var input = source
+        var temp: URL?
+        if !["m4a", "aac", "wav", "aif", "aiff", "caf"].contains(source.pathExtension.lowercased()) {
+            // take the sound out of the video first (no picture, AAC)
+            let m4a = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+            guard let ex = AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetAppleM4A) else {
+                throw Failure(t("تعذّر قراءة صوت الفيديو", "Couldn't read the video's sound"))
+            }
+            ex.outputURL = m4a
+            ex.outputFileType = .m4a
+            await ex.export()
+            guard ex.status == .completed else { throw Failure(ex.error?.localizedDescription ?? t("تعذّر قراءة صوت الفيديو", "Couldn't read the video's sound")) }
+            input = m4a
+            temp = m4a
+        }
+        defer { if let temp { try? FileManager.default.removeItem(at: temp) } }
+        let encoder = try SwiftLameEncoder(sourceUrl: input,
+                                           configuration: LameConfiguration(sampleRate: .default, bitrateMode: .constant(Int32(Prefs.mp3Bitrate)), quality: .nearBest),
+                                           destinationUrl: out)
+        try await encoder.encode(priority: .userInitiated)
+        let written = ((try? FileManager.default.attributesOfItem(atPath: out.path))?[.size] as? Int64) ?? 0
+        guard written > 0 else {
+            try? FileManager.default.removeItem(at: out)
+            throw Failure(t("تعذّر التحويل إلى MP3", "Couldn't convert to MP3"))
+        }
+        return out
+    }
+
+    /// "MP3" on a downloaded video or sound: a new MP3 file next to it, shown in the list.
+    func convertToMP3(_ j: Job) {
+        guard let src = path(j) else { return }
+        var job = Job(url: j.url, mode: "mp3")
+        job.title = j.title
+        job.status = .running
+        job.detail = t("جاري التحويل إلى MP3…", "Converting to MP3…")
+        jobs.insert(job, at: 0)
+        let id = job.id
+        Task {
+            do {
+                let out = try await Downloader.toMP3(src, title: j.title.isEmpty ? (src.lastPathComponent as NSString).deletingPathExtension : j.title)
+                complete(job, out)
+            } catch {
+                let message = (error as? Failure)?.message ?? error.localizedDescription
+                update(id) { $0.status = .failed; $0.error = message; $0.detail = "" }
+            }
+        }
     }
 }
