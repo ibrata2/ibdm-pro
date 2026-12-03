@@ -388,9 +388,9 @@ class MainActivity : Activity() {
     private fun row(j: Job): View {
         val outer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = round(card, 14, line); setPadding(dp(10), dp(10), dp(12), dp(10)) }
         // small picture: a frame of the video, the picture itself, or an icon
-        val pic = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = round(Color.parseColor("#26262C"), 10); clipToOutline = true }
+        val pic = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true; background = round(Color.TRANSPARENT, 10) }
         val icon = text(when { j.status != Job.DONE -> "⬇"; Media.isAudio(j.mime) -> "♪"; Media.isVideo(j.mime) -> "▶"; else -> "📄" }, 22f, muted).apply { gravity = Gravity.CENTER }
-        val frame = FrameLayout(this)
+        val frame = FrameLayout(this).apply { background = round(Color.parseColor("#26262C"), 10) }
         frame.addView(icon, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         frame.addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         outer.addView(frame, LinearLayout.LayoutParams(dp(70), dp(70)).apply { marginEnd = dp(10) })
