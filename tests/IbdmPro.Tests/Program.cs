@@ -321,6 +321,17 @@ Check(MessageFeed.CurrentAd(ads)?.Id == "x2", "ads: the side bar shows the newes
 MessageFeed.CloseAd("x2");
 Check(MessageFeed.CurrentAd(ads)?.Id == "x1", "ads: a closed ad gives way to the next one");
 
+// A file from a short link with no type in its name is named after its content.
+var noType = Path.Combine(Path.GetTempPath(), "RAtGm6Zj");
+File.WriteAllBytes(noType, [0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0]);
+var named = DownloadManager.NameByContent(noType);
+Check(named.EndsWith("RAtGm6Zj.exe") && File.Exists(named), "a file with no type is named by its content (exe)");
+File.Delete(named);
+var withType = Path.Combine(Path.GetTempPath(), "setup-v2.zip");
+File.WriteAllBytes(withType, [0x4D, 0x5A, 0, 0]);
+Check(DownloadManager.NameByContent(withType) == withType, "a file that has a type keeps its name");
+File.Delete(withType);
+
 // IBRA STORE slide show: newest first, the first 10, site paths made into links, other shapes of the list read too.
 var store = StoreFeed.Parse("""
 [{"name":"Old","slug":"old","tagline":"x","categories":["برامج"],"icon":"/i/old.png","screenshots":[],"createdAt":"2026-01-01T00:00:00Z"},

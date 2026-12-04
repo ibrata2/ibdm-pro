@@ -193,6 +193,27 @@ public sealed class DownloadManager : IDisposable
         }
     }
 
+    /// <summary>A file with no type in its name (a short link like ".../RAtGm6Zj", or yt-dlp's "unknown_video"):
+    /// named after what it really is, from its first bytes (exe, zip, mp4, pdf…). Returns the (new) path.</summary>
+    public static string NameByContent(string path)
+    {
+        var ext = Path.GetExtension(path);
+        var known = ext.Length is > 1 and <= 5 && ext.Skip(1).All(char.IsLetterOrDigit) && !ext.Equals(".unknown_video", StringComparison.OrdinalIgnoreCase)
+                    && !ext.Skip(1).All(char.IsDigit);
+        if (known) return path;
+        try
+        {
+            var head = new byte[64];
+            int read;
+            using (var f = File.OpenRead(path)) read = f.Read(head, 0, head.Length);
+            if (FileNames.ExtFromBytes(head.AsSpan(0, read)) is not { } real) return path;
+            var named = FileNames.Unique(ext.Equals(".unknown_video", StringComparison.OrdinalIgnoreCase) ? Path.ChangeExtension(path, real) : path + "." + real);
+            File.Move(path, named);
+            return named;
+        }
+        catch (IOException) { return path; }
+    }
+
     private async Task Run(DownloadItem item, CancellationToken ct)
     {
         var s = _settings();
@@ -220,6 +241,7 @@ public sealed class DownloadManager : IDisposable
                     item.Phase = null;
                 }
                 else File.Move(item.PartPath, final);
+                final = NameByContent(final);
                 item.FileName = Path.GetFileName(final);
             }
             else if (item.Kind == DownloadKind.Album)
@@ -235,20 +257,7 @@ public sealed class DownloadManager : IDisposable
                     item.Downloaded = p.Downloaded;
                     if (p.Total > item.TotalBytes) item.TotalBytes = p.Total;
                 }, ct);
-                // A plain file with no type in its name (or yt-dlp's "unknown_video"): name it after what it really is.
-                var ext = Path.GetExtension(path);
-                if (ext.Length == 0 || ext.Equals(".unknown_video", StringComparison.OrdinalIgnoreCase))
-                {
-                    var head = new byte[64];
-                    int read;
-                    using (var f = File.OpenRead(path)) read = f.Read(head, 0, head.Length);
-                    if (FileNames.ExtFromBytes(head.AsSpan(0, read)) is { } real)
-                    {
-                        var named = FileNames.Unique(Path.ChangeExtension(path, real));
-                        File.Move(path, named);
-                        path = named;
-                    }
-                }
+                path = NameByContent(path);
                 item.Folder = Path.GetDirectoryName(path) ?? item.Folder;
                 item.FileName = Path.GetFileName(path);
                 item.TotalBytes = new FileInfo(path).Length;
