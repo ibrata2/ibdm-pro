@@ -384,8 +384,8 @@ manager.Dispose();
         await Task.WhenAny(run, Task.Delay(1500));
     }
     try { await run; } catch (Exception e) { Console.WriteLine("torrent: " + e.Message); }
-    var got = Path.Combine(titem.Folder, "sample.bin");
-    Check(File.Exists(got) && File.ReadAllBytes(got).AsSpan().SequenceEqual(bytes) && titem.Downloaded == bytes.Length,
+    var tfile = Path.Combine(titem.Folder, "sample.bin");
+    Check(File.Exists(tfile) && File.ReadAllBytes(tfile).AsSpan().SequenceEqual(bytes) && titem.Downloaded == bytes.Length,
         "torrent: the whole file downloaded from another computer (peer) and checked");
     await Torrents.ShutdownAsync();
     await seeder.StopAllAsync();
