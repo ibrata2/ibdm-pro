@@ -155,8 +155,9 @@ public sealed class TorrentWindow : Window
             if (url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
             {
                 _status.Text = L.T("جاري تحميل ملف التورنت…");
-                using var msg = Http.Request(url, req.ToRequestInfo());
-                using var resp = await Http.Client.SendAsync(msg);
+                // through a secure DNS or a proxy when the site is blocked
+                var info = req.ToRequestInfo();
+                using var resp = await Unblock.SendAsync(() => Http.Request(url, info));
                 resp.EnsureSuccessStatusCode();
                 var bytes = await resp.Content.ReadAsByteArrayAsync();
                 var name = FileNames.Clean(req.FileName is { Length: > 0 } n ? Path.GetFileName(n) : FileNames.FromUrl(resp.RequestMessage?.RequestUri?.ToString() ?? url) ?? "file", "file");

@@ -391,6 +391,58 @@ manager.Dispose();
     await seeder.StopAllAsync();
 }
 
+// Torrent search: each site's answer is read into the same results; names say what they are.
+{
+    var bay = TorrentSearch.ParseApiBay("""
+[{"id":"77","name":"Some.Game-FitGirl Repack","info_hash":"0123456789ABCDEF0123456789ABCDEF01234567","leechers":"5","seeders":"120","num_files":"3","size":"1048576","username":"someone","added":"1700000000","status":"trusted","category":"401","imdb":""},
+ {"id":"78","name":"adult","info_hash":"1123456789ABCDEF0123456789ABCDEF01234567","leechers":"1","seeders":"9","size":"1","username":"x","added":"1","status":"member","category":"501"}]
+""", "TPB");
+    Check(bay.Count == 1 && bay[0].Kind == "games" && bay[0].Seeds == 120 && bay[0].Trusted && bay[0].Link.StartsWith("magnet:?xt=urn:btih:0123456789ABCDEF")
+          && bay[0].Date?.Year == 2023, "torrent search: Pirate Bay answer (adult left out)");
+    Check(TorrentSearch.ParseApiBay("""[{"id":"0","name":"No results returned","info_hash":"0000000000000000000000000000000000000000","leechers":"0","seeders":"0","size":"0","category":"0"}]""", "TPB").Count == 0,
+        "torrent search: Pirate Bay 'no results'");
+    var yts = TorrentSearch.ParseYts("""
+{"status":"ok","data":{"movie_count":1,"movies":[{"url":"https://yts.mx/movies/x","title":"Film","title_long":"Film (2020)","torrents":[
+ {"url":"https://yts.mx/torrent/download/AB","hash":"ABCDEF0123456789ABCDEF0123456789ABCDEF01","quality":"1080p","type":"web","seeds":50,"peers":4,"size_bytes":2000000000,"date_uploaded":"2020-05-01 10:00:00","date_uploaded_unix":1588327200}]}]}}
+""", "YTS");
+    Check(yts.Count == 1 && yts[0].Name == "Film (2020) [1080p web]" && yts[0].Kind == "movies" && yts[0].Size == 2000000000, "torrent search: YTS answer");
+    var csv = TorrentSearch.ParseTorrentsCsv("""{"torrents":[{"infohash":"abcdef0123456789abcdef0123456789abcdef01","name":"Show.S02E05.1080p.WEB","size_bytes":900,"created_unix":1600000000,"seeders":7,"leechers":2}],"next":null}""", "CSV");
+    Check(csv.Count == 1 && csv[0].Kind == "tv" && csv[0].Peers == 2, "torrent search: Torrents-CSV answer (series from the name)");
+    var kn = TorrentSearch.ParseKnaben("""{"total":{"value":2},"hits":[{"title":"Program Pro v5.2 x64","bytes":5000,"seeders":30,"peers":1,"date":"2024-01-02T03:04:05","magnetUrl":"magnet:?xt=urn:btih:abc","categoryId":[4002000],"tracker":"1337x","details":"https://x/1"},{"title":"x","bytes":1,"seeders":1,"peers":1,"magnetUrl":"magnet:?xt=urn:btih:abd","categoryId":[5001000]}]}""", "Knaben");
+    Check(kn.Count == 1 && kn[0].Kind == "software" && kn[0].Source == "Knaben · 1337x" && kn[0].PageUrl == "https://x/1", "torrent search: Knaben answer");
+    var ia = TorrentSearch.ParseArchive("""{"response":{"numFound":1,"docs":[{"identifier":"old-game","title":"Old Game","item_size":12345,"mediatype":"software","publicdate":"2015-01-01T00:00:00Z"}]}}""", "Archive");
+    Check(ia.Count == 1 && ia[0].Link == "https://archive.org/download/old-game/old-game_archive.torrent" && ia[0].Kind == "software", "torrent search: Internet Archive answer");
+    var rss = TorrentSearch.ParseRss("""
+<rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa" version="2.0"><channel><item><title>[Group] Anime - 01 [1080p]</title><link>https://nyaa.si/download/1.torrent</link><guid>https://nyaa.si/view/1</guid>
+<pubDate>Mon, 01 Jan 2024 00:00:00 -0000</pubDate><nyaa:seeders>33</nyaa:seeders><nyaa:leechers>3</nyaa:leechers><nyaa:infoHash>abc</nyaa:infoHash><nyaa:size>1.5 GiB</nyaa:size><nyaa:trusted>Yes</nyaa:trusted></item></channel></rss>
+""", "Nyaa");
+    Check(rss.Count == 1 && rss[0].Seeds == 33 && rss[0].Size == (long)(1.5 * 1024 * 1024 * 1024) && rss[0].Link.EndsWith("1.torrent") && rss[0].Trusted, "torrent search: RSS (Nyaa) answer");
+    var torznab = TorrentSearch.ParseRss("""
+<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Movie 2021 2160p</title><link>http://jackett/dl/1</link>
+<torznab:attr name="seeders" value="12"/><torznab:attr name="size" value="777"/><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:fff"/></item></channel></rss>
+""", "Jackett");
+    Check(torznab.Count == 1 && torznab[0].Seeds == 12 && torznab[0].Size == 777 && torznab[0].Link.StartsWith("magnet:") && torznab[0].Kind == "movies", "torrent search: Torznab (Jackett) answer");
+    Check(TorrentSearch.Classify("Cool Program 2024 v1.2.3 Portable", null) == "software" && TorrentSearch.Classify("Some Series Season 3 Complete", null) == "tv"
+          && TorrentSearch.Classify("Artist - Album (2019) FLAC", null) == "music", "torrent search: kind from the name");
+    var srcs = TorrentSearch.Defaults();
+    var added = TorrentSearch.Merge(srcs, [new TorrentSource { Id = "new", Name = "New", Type = "rss", Urls = ["https://n/?q={q}"] }, new TorrentSource { Id = "yts", Name = "YTS", Type = "yts", Urls = ["https://yts.example"] }]);
+    Check(added == 1 && srcs.Single(x => x.Id == "yts").Urls.Contains("https://yts.example") && srcs.Any(x => x.Id == "new"), "torrent search: new sources and new addresses from the online list");
+
+    // the real sites (reported only: a site being down must not stop the build)
+    var live = new System.Collections.Concurrent.ConcurrentBag<string>();
+    using (var lcts = new CancellationTokenSource(TimeSpan.FromSeconds(100)))
+    {
+        try
+        {
+            await TorrentSearch.SearchAsync("ubuntu", TorrentSearch.Defaults(), (src, res, err) =>
+                live.Add($"{src.Name}: {(res is null ? "error " + err : res.Count + " results" + (res.Count > 0 ? $" — first: {res[0].Name} ({res[0].Seeds} seeds, {res[0].Kind})" : ""))}"), lcts.Token);
+        }
+        catch (Exception e) { live.Add("search stopped: " + e.Message); }
+    }
+    foreach (var l in live.OrderBy(x => x)) Console.WriteLine("LIVE torrent search " + l);
+    Check(live.Any(l => l.Contains(" results") && !l.Contains(": 0 results")), "torrent search: at least one real site answers");
+}
+
 // Suno: song page / sound address → the MP3 file; the name from the page.
 Check(Suno.FileUrl("https://suno.com/song/A616F223-4ad3-4699-a953-a83d9a0e0411?sh=x") == "https://cdn1.suno.ai/a616f223-4ad3-4699-a953-a83d9a0e0411.mp3"
     && Suno.FileUrl("https://audiopipe.suno.ai/?item_id=a616f223-4ad3-4699-a953-a83d9a0e0411") == "https://cdn1.suno.ai/a616f223-4ad3-4699-a953-a83d9a0e0411.mp3"

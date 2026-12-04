@@ -1,0 +1,57 @@
+[
+ {
+  "id": "knaben",
+  "name": "Knaben",
+  "type": "knaben",
+  "urls": [
+   "https://api.knaben.org/v1"
+  ],
+  "note": "يجمع نتائج عدة مواقع تورنت"
+ },
+ {
+  "id": "tpb",
+  "name": "The Pirate Bay",
+  "type": "apibay",
+  "urls": [
+   "https://apibay.org"
+  ]
+ },
+ {
+  "id": "yts",
+  "name": "YTS",
+  "type": "yts",
+  "urls": [
+   "https://yts.mx",
+   "https://yts.lt",
+   "https://yts.am",
+   "https://yts.ag"
+  ],
+  "note": "أفلام"
+ },
+ {
+  "id": "torrentscsv",
+  "name": "Torrents-CSV",
+  "type": "torrentscsv",
+  "urls": [
+   "https://torrents-csv.com"
+  ]
+ },
+ {
+  "id": "nyaa",
+  "name": "Nyaa",
+  "type": "rss",
+  "urls": [
+   "https://nyaa.si/?page=rss&q={q}&c=0_0&f=0",
+   "https://nyaa.land/?page=rss&q={q}&c=0_0&f=0"
+  ],
+  "note": "أنمي"
+ },
+ {
+  "id": "archive",
+  "name": "Internet Archive",
+  "type": "archive",
+  "urls": [
+   "https://archive.org"
+  ]
+ }
+]

@@ -539,3 +539,65 @@ Completed — sharing
 Getting the torrent's details from the network…
 Seeds {0} • Peers {1} • Upload {2}/s
 Torrent error
+Torrent search
+Trusted uploader
+Careful: programs and games from an untrusted uploader — scan them before running
+Type the name of a game, movie, series, program or anything — the app searches every torrent site at once.
+Sources…
+All types
+Safety warning: programs and games from torrents (especially cracked and pre-activated ones) are one of the most common ways viruses and account stealers spread. Download from trusted uploaders (green ✔ mark) and the files with the most seeds, scan the file with an antivirus before running it, and don't give it administrator rights if you don't trust it.
+Download
+Torrent page
+Seeds
+Peers
+Source
+All sources are off — turn one on from "Sources…"
+Searching {0} sources…
+{0} results — {1} of {2} sources answered
+No results — try another name in English, or update the sources
+{0} results
+(proxy)
+(secure DNS)
+Safety warning
+This is a program or game from an untrusted uploader. Files like this can contain viruses or programs that steal accounts.\n\nScan the file with an antivirus before running it, and don't run it as administrator if you don't trust it.
+I understand, download it
+Torrent search sources
+Search sources
+The sites the search uses. "Update sources" gets new sites and the new addresses of sites that moved, and checks every source. Blocked sites open automatically through a secure DNS or a proxy.
+Add source…
+Update sources
+Remove source
+Done: {0} new sources added — {1} of {2} sources work
+Add source
+RSS or Torznab (from Jackett, Prowlarr or a site with RSS)
+A site like The Pirate Bay (apibay)
+A site like YTS
+A site like Torrents-CSV
+Knaben
+Internet Archive
+Example: 
+Site type
+Address ({q} where the search word goes)
+Check and add
+Type an address starting with http
+An RSS/Torznab address needs {q} where the search word goes
+Checking the source…
+The source didn't answer
+No results came from this source. Add it anyway?
+Blocked sites
+When a site is blocked (like torrent search sites), the app opens it automatically through a secure DNS, and if that's not enough through a proxy — only for that site; open sites stay direct at full speed.
+Open blocked sites automatically
+Find a working free proxy automatically when needed
+Your own proxy (optional) — like socks5://127.0.0.1:1080 or http://host:port
+Couldn't open the site
+The site is blocked ({0})
+No answer from the site
+Games
+Movies
+Series
+Music
+Gathers results from many torrent sites
+Anime
+Getting the list of new sources…
+Checking sources… {0}/{1}
+No address

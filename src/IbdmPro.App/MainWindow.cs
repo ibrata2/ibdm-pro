@@ -196,6 +196,7 @@ public sealed class MainWindow : Window
         tasks.Items.Add(Command("روابط متعددة…", () => BatchWindow.ShowLinks(this, _manager)));
         tasks.Items.Add(Command("ألبوم Pinterest…", () => PinterestWindow.Show(this, _manager)));
         tasks.Items.Add(Command("إضافة تورنت…", () => TorrentWindow.Open()));
+        tasks.Items.Add(Command("بحث التورنت…", () => TorrentSearchWindow.Open()));
         tasks.Items.Add(Command("قائمة انتظار جديدة…", NewQueue));
         tasks.Items.Add(new Separator());
         tasks.Items.Add(Command("خروج", Close));
@@ -391,6 +392,16 @@ public sealed class MainWindow : Window
         _counts.Clear();
         _nav.Children.Add(NavItem("all", L.T("كل التحميلات"), "", Theme.Gold));
         _nav.Children.Add(NavItem("torrent", L.T("التورنت"), "\uE968", Theme.Green));
+        // the torrent search (a button, not a filter): games, movies, series, programs…
+        var searchRow = new DockPanel();
+        var sg = Ui.Glyph("\uE721", 14, Theme.Green);
+        sg.Margin = new Thickness(0, 0, 10, 0);
+        DockPanel.SetDock(sg, Dock.Left);
+        searchRow.Children.Add(sg);
+        searchRow.Children.Add(Ui.Text(L.T("بحث التورنت"), 13));
+        var searchNav = new Button { Style = Theme.ToolButton, Content = searchRow, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(14, 0, 0, 2) };
+        searchNav.Click += (_, _) => TorrentSearchWindow.Open();
+        _nav.Children.Add(searchNav);
         var h = Ui.Text(L.T("الفئات"), 11.5, Theme.Muted);
         h.Margin = new Thickness(10, 14, 0, 6);
         _nav.Children.Add(h);

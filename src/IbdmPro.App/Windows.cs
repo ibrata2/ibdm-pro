@@ -306,7 +306,8 @@ public sealed class SettingsWindow : Window
     // torrents
     private readonly TextBox _torrentPort = Ui.Input();
     private readonly TextBox _torrentUpload = Ui.Input();
-    private CheckBox _torrentSeed = null!, _torrentOpen = null!;
+    private CheckBox _torrentSeed = null!, _torrentOpen = null!, _unblock = null!, _freeProxy = null!;
+    private readonly TextBox _proxy = Ui.Input();
     // categories
     private readonly StackPanel _catRows = new();
     private readonly List<(Category Cat, TextBox Name, TextBox Folder, TextBox Exts)> _catEdits = [];
@@ -505,6 +506,22 @@ public sealed class SettingsWindow : Window
         _torrentPort.Width = 140;
         _torrentPort.HorizontalAlignment = HorizontalAlignment.Left;
         p.Children.Add(_torrentPort);
+
+        // blocked sites (torrent search sites…): only those go around the block
+        var uh = Ui.Text(L.T("المواقع المحظورة"), 15, Theme.Ink, bold: true);
+        uh.Margin = new Thickness(0, 22, 0, 2);
+        p.Children.Add(uh);
+        p.Children.Add(Ui.Text(L.T("إذا موقع محظور (مثل مواقع بحث التورنت) البرنامج يفتحه تلقائياً عبر DNS آمن، وإذا ما كفى عبر بروكسي — بس لهذا الموقع، والمواقع المفتوحة تبقى مباشرة بنفس سرعتها."), 12, Theme.Muted, wrap: TextWrapping.Wrap));
+        _unblock = Ui.Check(L.T("فتح المواقع المحظورة تلقائياً"), _s.UnblockSites);
+        _unblock.Margin = new Thickness(0, 10, 0, 0);
+        p.Children.Add(_unblock);
+        _freeProxy = Ui.Check(L.T("البحث عن بروكسي مجاني شغال تلقائياً إذا احتاج"), _s.AutoFreeProxy);
+        _freeProxy.Margin = new Thickness(0, 6, 0, 0);
+        p.Children.Add(_freeProxy);
+        p.Children.Add(Ui.Label(L.T("بروكسي خاص بيك (اختياري) — مثل socks5://127.0.0.1:1080 أو http://host:port")));
+        _proxy.Text = _s.ProxyAddress ?? "";
+        _proxy.FlowDirection = FlowDirection.LeftToRight;
+        p.Children.Add(_proxy);
         return p;
     }
 
@@ -674,6 +691,9 @@ public sealed class SettingsWindow : Window
         _s.MaxParallel = (int)_parallel.Value;
         _s.SpeedLimitKBps = int.TryParse(_limit.Text.Trim(), out var lim) && lim > 0 ? lim : 0;
         _s.TorrentOpenWithApp = _torrentOpen.IsChecked == true;
+        _s.UnblockSites = _unblock.IsChecked == true;
+        _s.AutoFreeProxy = _freeProxy.IsChecked == true;
+        _s.ProxyAddress = _proxy.Text.Trim() is { Length: > 0 } px ? px : null;
         _s.TorrentSeedAfterDone = _torrentSeed.IsChecked == true;
         _s.TorrentUploadKBps = int.TryParse(_torrentUpload.Text.Trim(), out var up) && up > 0 ? up : 0;
         _s.TorrentPort = int.TryParse(_torrentPort.Text.Trim(), out var port) && port is > 1024 and < 65536 ? port : 51413;

@@ -85,6 +85,11 @@ public sealed class Settings
     public bool TorrentSeedAfterDone { get; set; }
     /// <summary>Magnet links and .torrent files open in this app.</summary>
     public bool TorrentOpenWithApp { get; set; } = true;
+    /// <summary>Blocked sites (torrent search sites…) are opened through a secure DNS or a proxy — only those sites.
+    /// ProxyAddress: the person's own proxy (http://host:port or socks5://host:port), tried before free ones.</summary>
+    public bool UnblockSites { get; set; } = true;
+    public bool AutoFreeProxy { get; set; } = true;
+    public string? ProxyAddress { get; set; }
     public bool ResumeOnStart { get; set; } = true;
 
     // App
