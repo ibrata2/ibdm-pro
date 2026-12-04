@@ -133,9 +133,11 @@ async function shouldCapture(item) {
   if (only.includes(url) || only.includes(item.url) || (item.finalUrl && only.includes(item.finalUrl))) return null;
   const name = baseName(item.filename) || nameFromUrl(url);
   const ext = extOf(name) || extOf(url) || MIME_EXT[(item.mime || '').toLowerCase()] || '';
-  if (!ext || !(cfg.extensions || []).includes(ext)) return null;
+  // .torrent files are small: always taken (opened in the app's torrent window), whatever the size limit.
+  const torrent = ext === 'torrent' || (item.mime || '').toLowerCase() === 'application/x-bittorrent';
+  if (!torrent && (!ext || !(cfg.extensions || []).includes(ext))) return null;
   const size = item.fileSize > 0 ? item.fileSize : item.totalBytes;
-  if (cfg.minSizeKB > 0 && size > 0 && size < cfg.minSizeKB * 1024) return null;
+  if (!torrent && cfg.minSizeKB > 0 && size > 0 && size < cfg.minSizeKB * 1024) return null;
   if (isExcluded(url, cfg.excluded) || (item.referrer && isExcluded(item.referrer, cfg.excluded))) return null;
   return { url, name, size };
 }
@@ -348,6 +350,14 @@ async function handle(msg, sender, reply) {
         fileName,
         cookies: await cookiesFor(url),
         userAgent: navigator.userAgent,
+      });
+      if (!ok) { appCheckedAt = 0; refreshBadge(); }
+      reply({ ok });
+    } else if (msg.cmd === 'magnet') {
+      // A magnet link (torrent) clicked on a page: open it in the app's torrent window.
+      const { paused } = await api.storage.local.get({ paused: false });
+      const ok = !paused && /^magnet:\?/i.test(msg.url || '') && await sendToApp({
+        kind: 'torrent', url: msg.url, pageUrl: sender.tab ? sender.tab.url : '', title: msg.title || '',
       });
       if (!ok) { appCheckedAt = 0; refreshBadge(); }
       reply({ ok });

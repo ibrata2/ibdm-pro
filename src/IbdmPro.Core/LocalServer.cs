@@ -93,7 +93,9 @@ public sealed class LocalServer : IDisposable
                 case ("POST", "/add") when marked:
                     LastExtensionContact = DateTime.Now;
                     var req = JsonSerializer.Deserialize<CaptureRequest>(body, Json.Web);
-                    if (req is null || !Uri.TryCreate(req.Url, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))
+                    // a torrent: a magnet link, or (from a second start of the app on this computer) a .torrent file
+                    var torrentOk = req is { Kind: "torrent" } && (Torrents.IsMagnet(req.Url) || (origin is null && Torrents.IsTorrentFile(req.Url) && File.Exists(req.Url)));
+                    if (req is null || (!torrentOk && (!Uri.TryCreate(req.Url, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))))
                     {
                         await Respond(stream, 400, "{\"ok\":false,\"error\":\"bad url\"}", origin);
                         break;
@@ -219,6 +221,20 @@ public sealed class LocalServer : IDisposable
         await stream.WriteAsync(head);
         if (body.Length > 0) await stream.WriteAsync(body);
         await stream.FlushAsync();
+    }
+
+    /// <summary>Hands a magnet link or a .torrent file (opened from Windows or a browser) to the running app.</summary>
+    public static bool TrySendTorrent(string linkOrFile, int port = Settings.Port)
+    {
+        try
+        {
+            using var c = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            var body = JsonSerializer.Serialize(new CaptureRequest { Kind = "torrent", Url = linkOrFile }, Json.Web);
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/add") { Content = new StringContent(body) };
+            req.Headers.Add("X-IBDM-Pro", "1");
+            return c.Send(req).IsSuccessStatusCode;
+        }
+        catch (Exception) { return false; }
     }
 
     /// <summary>Asks an already-running IBDM Pro to show its window (used by a second launch).</summary>

@@ -78,6 +78,13 @@ public sealed class Settings
     public int Connections { get; set; } = 8;
     public int MaxParallel { get; set; } = 3;
     public int SpeedLimitKBps { get; set; } = 0;
+    /// <summary>Torrents: the port others connect to, the upload limit (0 = none) and whether a finished torrent
+    /// keeps being shared.</summary>
+    public int TorrentPort { get; set; } = 51413;
+    public int TorrentUploadKBps { get; set; } = 0;
+    public bool TorrentSeedAfterDone { get; set; }
+    /// <summary>Magnet links and .torrent files open in this app.</summary>
+    public bool TorrentOpenWithApp { get; set; } = true;
     public bool ResumeOnStart { get; set; } = true;
 
     // App

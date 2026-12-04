@@ -162,6 +162,18 @@ public sealed class MainWindow : Window
 
         Closing += OnClosing;
         PreviewKeyDown += OnKey;
+        // A .torrent file dropped on the window opens the torrent window.
+        AllowDrop = true;
+        DragOver += (_, e) =>
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Any(Torrents.IsTorrentFile)) { e.Effects = DragDropEffects.Copy; e.Handled = true; }
+        };
+        Drop += (_, e) =>
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is not string[] f) return;
+            foreach (var t in f.Where(Torrents.IsTorrentFile)) TorrentWindow.Open(new CaptureRequest { Kind = "torrent", Url = t });
+            e.Handled = true;
+        };
         Settings.Changed += () => Dispatcher.BeginInvoke(() => { BuildNav(); Sync(); });
     }
 
@@ -183,6 +195,7 @@ public sealed class MainWindow : Window
         tasks.Items.Add(Command("تحميل فيديو من رابط…", AddVideo));
         tasks.Items.Add(Command("روابط متعددة…", () => BatchWindow.ShowLinks(this, _manager)));
         tasks.Items.Add(Command("ألبوم Pinterest…", () => PinterestWindow.Show(this, _manager)));
+        tasks.Items.Add(Command("إضافة تورنت…", () => TorrentWindow.Open()));
         tasks.Items.Add(Command("قائمة انتظار جديدة…", NewQueue));
         tasks.Items.Add(new Separator());
         tasks.Items.Add(Command("خروج", Close));
@@ -205,6 +218,7 @@ public sealed class MainWindow : Window
         view.Items.Add(Command("قيد التحميل", () => SetFilter("active")));
         view.Items.Add(Command("غير مكتملة", () => SetFilter("unfinished")));
         view.Items.Add(Command("مكتملة", () => SetFilter("done")));
+        view.Items.Add(Command("التورنت", () => SetFilter("torrent")));
         view.Items.Add(new Separator());
         foreach (var c in Settings.Current.Categories) view.Items.Add(Command(c.Name, () => SetFilter("cat:" + c.Name)));
         foreach (var q in Settings.Current.Queues) view.Items.Add(Command(q.Name, () => SetFilter("queue:" + q.Name)));
@@ -235,6 +249,7 @@ public sealed class MainWindow : Window
         buttons.Children.Add(Ui.Tool(L.T("تحميل فيديو"), "\uE714", AddVideo, Theme.Red));
         buttons.Children.Add(Ui.Tool(L.T("روابط متعددة"), "\uE8FD", () => BatchWindow.ShowLinks(this, _manager), Theme.Ink));
         buttons.Children.Add(Ui.Tool(L.T("ألبوم Pinterest"), "\uE91B", () => PinterestWindow.Show(this, _manager), Theme.Red));
+        buttons.Children.Add(Ui.Tool(L.T("تورنت"), "\uE968", () => TorrentWindow.Open(), Theme.Green));
         buttons.Children.Add(Ui.Tool(L.T("استئناف"), "", () => ForSelected(i => _manager.Resume(i)), Theme.Green));
         buttons.Children.Add(Ui.Tool(L.T("إيقاف"), "", () => ForSelected(i => _manager.Pause(i)), Theme.Ink));
         buttons.Children.Add(Ui.Tool(L.T("إيقاف الكل"), "", _manager.PauseAll, Theme.Ink));
@@ -375,6 +390,7 @@ public sealed class MainWindow : Window
         _nav.Children.Clear();
         _counts.Clear();
         _nav.Children.Add(NavItem("all", L.T("كل التحميلات"), "", Theme.Gold));
+        _nav.Children.Add(NavItem("torrent", L.T("التورنت"), "\uE968", Theme.Green));
         var h = Ui.Text(L.T("الفئات"), 11.5, Theme.Muted);
         h.Margin = new Thickness(10, 14, 0, 6);
         _nav.Children.Add(h);
@@ -810,6 +826,8 @@ public sealed class MainWindow : Window
             Add(L.T("استئناف"), "\uE768", () => ForSelected(i => _manager.Resume(i)));
         if (sel.Any(i => i.IsActive || i.Status == DownloadStatus.Queued))
             Add(L.T("إيقاف"), "\uE769", () => ForSelected(i => _manager.Pause(i)));
+        if (sel.Any(i => i.Seeding))
+            Add(L.T("إيقاف المشاركة"), "\uE71A", () => { foreach (var i in sel.Where(i => i.Seeding)) _ = Torrents.StopAsync(i, forget: false); Sync(); });
         Add(L.T("إعادة التحميل من البداية"), "\uE72C", () => ForSelected(i => _manager.Redownload(i)));
         m.Items.Add(QueueTargets(L.T("نقل إلى قائمة")));
         Sep();
@@ -885,6 +903,7 @@ public sealed class MainWindow : Window
         Count("active", items.Count(i => i.IsActive || i.Status == DownloadStatus.Queued));
         Count("unfinished", items.Count(i => i.Status != DownloadStatus.Completed));
         Count("done", items.Count(i => i.Status == DownloadStatus.Completed));
+        Count("torrent", items.Count(i => i.Kind == DownloadKind.Torrent));
         foreach (var c in Settings.Current.Categories) Count("cat:" + c.Name, items.Count(i => i.Category == c.Name));
         foreach (var q in Settings.Current.Queues) Count("queue:" + q.Name, items.Count(i => i.QueueName == q.Name));
 
@@ -936,6 +955,7 @@ public sealed class MainWindow : Window
             "active" => i.IsActive || i.Status == DownloadStatus.Queued,
             "unfinished" => i.Status != DownloadStatus.Completed,
             "done" => i.Status == DownloadStatus.Completed,
+            "torrent" => i.Kind == DownloadKind.Torrent,
             _ when _filter.StartsWith("cat:") => i.Category == _filter[4..],
             _ when _filter.StartsWith("queue:") => i.QueueName == _filter[6..],
             _ => true,
@@ -977,6 +997,7 @@ public sealed class MainWindow : Window
     {
         var url = AddUrlDialog.Ask(this);
         if (url is null) return;
+        if (Torrents.IsMagnet(url)) { TorrentWindow.Open(new CaptureRequest { Kind = "torrent", Url = url }); return; }
         if (url.Contains("/playlist?", StringComparison.OrdinalIgnoreCase) && YtDlp.IsPlaylistUrl(url)) { BatchWindow.ShowPlaylist(this, _manager, url); return; }
         if (Pinterest.IsBoardLink(url)) { PinterestWindow.Show(this, _manager, url); return; }
         Capture.Handle(new CaptureRequest { Kind = "link", Url = url, QueueName = CurrentQueueName() });
@@ -1085,6 +1106,7 @@ public sealed class MainWindow : Window
             var text = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
             if (BatchWindow.Links(text).Count > 1) { BatchWindow.ShowLinks(this, _manager, string.Join(Environment.NewLine, BatchWindow.Links(text))); e.Handled = true; return; }
             if (Pinterest.IsBoardLink(text)) { PinterestWindow.Show(this, _manager, text); e.Handled = true; return; }
+            if (Torrents.IsMagnet(text)) { TorrentWindow.Open(new CaptureRequest { Kind = "torrent", Url = text }); e.Handled = true; return; }
             if (Uri.TryCreate(text, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http"))
             {
                 Capture.Handle(new CaptureRequest { Kind = "link", Url = text });

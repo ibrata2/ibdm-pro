@@ -6,7 +6,7 @@ namespace IbdmPro.Core;
 public enum DownloadStatus { Queued, Downloading, Processing, Paused, Completed, Error }
 
 /// <summary>Album: a whole Pinterest board as ONE download (its files land in one folder, or one ZIP).</summary>
-public enum DownloadKind { File, Media, Album }
+public enum DownloadKind { File, Media, Album, Torrent }
 
 /// <summary>A byte range fetched over its own connection. <see cref="End"/> is inclusive and can shrink while running
 /// when the range is split to give a finished connection more work.</summary>
@@ -68,6 +68,15 @@ public sealed class DownloadItem
     /// <see cref="FileName"/> exactly, not under the type yt-dlp guesses.</summary>
     public bool ExactName { get; set; }
 
+    // Torrents: Url is the magnet link or the saved .torrent file; FileName is the torrent's name (a file or a folder)
+    public string? TorrentHash { get; set; }
+    /// <summary>Files inside the torrent the person chose not to download.</summary>
+    public List<string>? TorrentSkip { get; set; }
+    /// <summary>"Seeds 5 • peers 12 • upload 100 KB/s" while it downloads.</summary>
+    [JsonIgnore] public string? TorrentInfo { get; set; }
+    /// <summary>Finished, and still shared with others.</summary>
+    [JsonIgnore] public bool Seeding { get; set; }
+
     public DownloadStatus Status { get; set; } = DownloadStatus.Queued;
     public string? Error { get; set; }
     public string? Phase { get; set; }
@@ -87,10 +96,12 @@ public sealed class DownloadItem
     public string StatusText => Status switch
     {
         DownloadStatus.Queued => L.T("بالانتظار"),
-        DownloadStatus.Downloading => Kind == DownloadKind.Album && Quality is not null ? L.F("جاري التحميل — {0}", Quality) : L.T("جاري التحميل"),
+        DownloadStatus.Downloading => Kind == DownloadKind.Album && Quality is not null ? L.F("جاري التحميل — {0}", Quality)
+            : Kind == DownloadKind.Torrent && TorrentInfo is not null ? L.F("جاري التحميل — {0}", TorrentInfo) : L.T("جاري التحميل"),
         DownloadStatus.Processing => Phase ?? L.T("جاري المعالجة"),
         DownloadStatus.Paused => L.T("متوقف"),
-        DownloadStatus.Completed => Kind == DownloadKind.Album && Quality is not null ? L.F("مكتمل — {0}", Quality) : L.T("مكتمل"),
+        DownloadStatus.Completed => Kind == DownloadKind.Album && Quality is not null ? L.F("مكتمل — {0}", Quality)
+            : Seeding ? L.T("مكتمل — يشارك") : L.T("مكتمل"),
         DownloadStatus.Error => L.T("خطأ"),
         _ => "",
     };

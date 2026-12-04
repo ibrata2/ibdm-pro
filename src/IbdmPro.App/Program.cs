@@ -85,13 +85,17 @@ public static class Program
             try { first = single.WaitOne(TimeSpan.FromSeconds(10)); }
             catch (AbandonedMutexException) { first = true; }
         }
+        // Opened from a magnet link or a .torrent file (double-click, or "Open with" from a browser).
+        var torrent = args.FirstOrDefault(a => Torrents.IsMagnet(a) || (Torrents.IsTorrentFile(a) && File.Exists(a)));
+        if (torrent is not null && !Torrents.IsMagnet(torrent)) torrent = Path.GetFullPath(torrent);
         if (!first)
         {
-            // Already running (maybe hidden in the tray): ask it to show its window and leave.
-            if (!args.Contains("--background")) LocalServer.TryShowRunning();
+            // Already running (maybe hidden in the tray): hand it the torrent, or ask it to show its window, and leave.
+            if (torrent is not null) LocalServer.TrySendTorrent(torrent);
+            else if (!args.Contains("--background")) LocalServer.TryShowRunning();
             return 0;
         }
-        var app = new IbdmApp(args.Contains("--background")) { SetupExtensions = args.Contains("--setup-extensions") };
+        var app = new IbdmApp(args.Contains("--background") && torrent is null) { SetupExtensions = args.Contains("--setup-extensions"), StartupTorrent = torrent };
         return app.Run();
     }
 }
@@ -108,6 +112,7 @@ public sealed class IbdmApp : Application
     public bool Quitting { get; private set; }
     public string? SnapshotDir { get; init; }
     public bool SetupExtensions { get; init; }
+    public string? StartupTorrent { get; init; }
 
     public IbdmApp(bool background)
     {
@@ -140,6 +145,7 @@ public sealed class IbdmApp : Application
             return;
         }
         AutoStart.Apply(settings.StartWithWindows);
+        TorrentAssociation.Apply(settings.TorrentOpenWithApp);
 
         Manager = new DownloadManager();
         Manager.Limiter.BytesPerSecond = settings.SpeedLimitKBps * 1024L;
@@ -171,6 +177,7 @@ public sealed class IbdmApp : Application
 
         Manager.Begin();
         if (!_background) ShowMain();
+        if (StartupTorrent is { } t) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => TorrentWindow.Open(new CaptureRequest { Kind = "torrent", Url = t }));
         WatchWindowsTheme();
         _ = Updater.CheckInBackground();
         _ = MessageCenter.RunInBackground();
@@ -236,10 +243,60 @@ public sealed class IbdmApp : Application
     public void Quit()
     {
         Quitting = true;
+        try { Task.Run(Torrents.ShutdownAsync).Wait(TimeSpan.FromSeconds(6)); } catch (Exception e) { Log.Write($"torrent quit: {e.Message}"); }
         Manager.Dispose();
         Server?.Dispose();
         Tray?.Dispose();
         Shutdown();
+    }
+}
+
+/// <summary>Magnet links and .torrent files open in this app (like uTorrent): for the signed-in user only, so no
+/// administrator is needed. Off → the entries pointing here are removed.</summary>
+public static class TorrentAssociation
+{
+    private const string ProgId = "IBRA.Torrent";
+
+    public static void Apply(bool on)
+    {
+        try
+        {
+            using var classes = Registry.CurrentUser.CreateSubKey(@"Software\Classes");
+            if (on && Environment.ProcessPath is { } exe)
+            {
+                var open = $"\"{exe}\" \"%1\"";
+                using (var m = classes.CreateSubKey("magnet"))
+                {
+                    m.SetValue("", "URL:Magnet link");
+                    m.SetValue("URL Protocol", "");
+                    using (var i = m.CreateSubKey("DefaultIcon")) i.SetValue("", $"\"{exe}\",0");
+                    using (var c = m.CreateSubKey(@"shell\open\command")) c.SetValue("", open);
+                }
+                using (var p = classes.CreateSubKey(ProgId))
+                {
+                    p.SetValue("", L.T("ملف تورنت"));
+                    using (var i = p.CreateSubKey("DefaultIcon")) i.SetValue("", $"\"{exe}\",0");
+                    using (var c = p.CreateSubKey(@"shell\open\command")) c.SetValue("", open);
+                }
+                using (var ext = classes.CreateSubKey(".torrent"))
+                {
+                    ext.SetValue("", ProgId);
+                    ext.SetValue("Content Type", "application/x-bittorrent");
+                    using var with = ext.CreateSubKey("OpenWithProgids");
+                    with.SetValue(ProgId, Array.Empty<byte>(), RegistryValueKind.None);
+                }
+            }
+            else
+            {
+                using (var c = classes.OpenSubKey(@"magnet\shell\open\command"))
+                    if (c?.GetValue("") is string v && Environment.ProcessPath is { } me && v.Contains(me, StringComparison.OrdinalIgnoreCase))
+                        classes.DeleteSubKeyTree("magnet", false);
+                using (var ext = classes.OpenSubKey(".torrent", true))
+                    if (ext?.GetValue("") as string == ProgId) ext.SetValue("", "");
+                classes.DeleteSubKeyTree(ProgId, false);
+            }
+        }
+        catch (Exception e) { Log.Write($"torrent association: {e.Message}"); }
     }
 }
 

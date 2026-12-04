@@ -382,3 +382,18 @@
   document.addEventListener('fullscreenchange', () => { if (current === AUDIO && !soundShown()) hide(); else if (current) show(current); else if (soundShown()) show(AUDIO); }, on);
   timers.push(setInterval(() => { if (current && !current.isConnected) hide(); else place(); }, 800));
 })();
+
+
+// Magnet links (torrents) open in IBRA Download Manager, like uTorrent. If the app is not running, the browser
+// handles the link as before.
+if (!window.__ibdmMagnets) window.__ibdmMagnets = true, document.addEventListener('click', e => {
+  const a = e.target && e.target.closest ? e.target.closest('a[href^="magnet:"], a[href^="MAGNET:"]') : null;
+  if (!a || e.defaultPrevented || e.button !== 0 || a.dataset.ibdmMagnetPass) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const href = a.href;
+  const back = () => { a.dataset.ibdmMagnetPass = '1'; a.click(); setTimeout(() => { delete a.dataset.ibdmMagnetPass; }, 500); };
+  try {
+    api.runtime.sendMessage({ cmd: 'magnet', url: href, title: document.title }).then(r => { if (!r || !r.ok) back(); }).catch(back);
+  } catch (x) { back(); }
+}, true);

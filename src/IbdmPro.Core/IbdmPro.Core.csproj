@@ -4,4 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>IbdmPro.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Torrents (magnet links and .torrent files) -->
+    <PackageReference Include="MonoTorrent" Version="3.0.2" />
+  </ItemGroup>
 </Project>

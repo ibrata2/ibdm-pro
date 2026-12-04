@@ -510,3 +510,32 @@ Previous
 Next
 Looking for the file…
 No downloadable file was found at this link.
+Torrent file
+Torrents
+Stop sharing
+Start downloading now
+Add torrent
+Download a torrent
+Paste a magnet link or a .torrent file link, or choose a torrent file from your computer. You can pick only the files you want.
+Magnet link or torrent file
+Read
+Choose file…
+Torrent files
+Select none
+Files
+The size and files appear once the app gets the torrent's details from the network.
+Downloading the torrent file…
+Paste a magnet link or a torrent file link, or choose a file.
+This file is not a valid torrent file.
+Couldn't read the torrent: 
+All files in the torrent
+Torrent download started
+.torrent files and magnet links download from many people at once. The extension catches them on websites and opens them in the app.
+Open magnet links and .torrent files with this app
+Keep sharing a torrent after it finishes (helps others)
+Upload speed limit KB/s (0 = no limit)
+Torrent port (applies after restarting the app)
+Completed — sharing
+Getting the torrent's details from the network…
+Seeds {0} • Peers {1} • Upload {2}/s
+Torrent error

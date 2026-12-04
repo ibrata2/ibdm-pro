@@ -156,6 +156,11 @@ public sealed class DownloadManager : IDisposable
         for (var i = 0; i < 100 && IsRunning(item); i++) await Task.Delay(100);
         try
         {
+            if (item.Kind == DownloadKind.Torrent)
+            {
+                await Torrents.StopAsync(item, forget: true);
+                if (deleteFile && Directory.Exists(item.FullPath)) Directory.Delete(item.FullPath, true);
+            }
             if (File.Exists(item.PartPath)) File.Delete(item.PartPath);
             if (deleteFile && item.Status == DownloadStatus.Completed && File.Exists(item.FullPath)) File.Delete(item.FullPath);
             if (item.Kind == DownloadKind.Media && item.Status != DownloadStatus.Completed)
@@ -183,13 +188,15 @@ public sealed class DownloadManager : IDisposable
     private void Pump()
     {
         var s = _settings();
+        // torrents wait for people to share with them, so they don't hold up the other downloads (and start at once)
+        var torrents = Items.Where(i => i.Kind == DownloadKind.Torrent).Select(i => i.Id).ToHashSet();
         int active;
-        lock (_running) active = _running.Count;
+        lock (_running) active = _running.Keys.Count(id => !torrents.Contains(id));
         foreach (var item in Items.Where(i => i.Status == DownloadStatus.Queued && _settings().Queues.Any(q => q.Name == i.QueueName && q.IsRunning)).OrderBy(i => i.Added))
         {
-            if (active >= s.MaxParallel) break;
+            if (item.Kind != DownloadKind.Torrent && active >= s.MaxParallel) continue;
             Start(item);
-            active++;
+            if (item.Kind != DownloadKind.Torrent) active++;
         }
     }
 
@@ -243,6 +250,10 @@ public sealed class DownloadManager : IDisposable
                 else File.Move(item.PartPath, final);
                 final = NameByContent(final);
                 item.FileName = Path.GetFileName(final);
+            }
+            else if (item.Kind == DownloadKind.Torrent)
+            {
+                await Torrents.DownloadAsync(item, ct);
             }
             else if (item.Kind == DownloadKind.Album)
             {

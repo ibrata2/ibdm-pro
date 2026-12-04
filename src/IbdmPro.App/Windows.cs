@@ -23,7 +23,7 @@ public static class AddUrlDialog
         try
         {
             var clip = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
-            if (Uri.TryCreate(clip, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http")) input.Text = clip;
+            if ((Uri.TryCreate(clip, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http")) || Torrents.IsMagnet(clip)) input.Text = clip;
         }
         catch (Exception) { }
 
@@ -38,7 +38,7 @@ public static class AddUrlDialog
         var ok = Ui.Button(video ? L.T("بحث عن الفيديو") : L.T("متابعة"), "", Theme.PrimaryButton, () =>
         {
             var t = input.Text.Trim();
-            if (!t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) t = "https://" + t;
+            if (!t.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !Torrents.IsMagnet(t)) t = "https://" + t;
             if (Uri.TryCreate(t, UriKind.Absolute, out _)) { result = t; w.Close(); }
             else input.Focus();
         });
@@ -303,6 +303,10 @@ public sealed class SettingsWindow : Window
     private readonly TextBox _exts = Ui.Input(multiline: true);
     private readonly TextBox _minSize = Ui.Input();
     private readonly TextBox _excluded = Ui.Input(multiline: true);
+    // torrents
+    private readonly TextBox _torrentPort = Ui.Input();
+    private readonly TextBox _torrentUpload = Ui.Input();
+    private CheckBox _torrentSeed = null!, _torrentOpen = null!;
     // categories
     private readonly StackPanel _catRows = new();
     private readonly List<(Category Cat, TextBox Name, TextBox Folder, TextBox Exts)> _catEdits = [];
@@ -479,6 +483,28 @@ public sealed class SettingsWindow : Window
         _limit.Width = 140;
         _limit.HorizontalAlignment = HorizontalAlignment.Left;
         p.Children.Add(_limit);
+
+        // Torrents (like uTorrent)
+        var head = Ui.Text(L.T("التورنت"), 15, Theme.Ink, bold: true);
+        head.Margin = new Thickness(0, 22, 0, 2);
+        p.Children.Add(head);
+        p.Children.Add(Ui.Text(L.T("ملفات .torrent وروابط magnet تتحمّل من عدة أشخاص بنفس الوقت. الإضافة تلتقطها من المواقع وتفتحها بالبرنامج."), 12, Theme.Muted, wrap: TextWrapping.Wrap));
+        _torrentOpen = Ui.Check(L.T("فتح روابط magnet وملفات .torrent بهذا البرنامج"), _s.TorrentOpenWithApp);
+        _torrentOpen.Margin = new Thickness(0, 10, 0, 0);
+        p.Children.Add(_torrentOpen);
+        _torrentSeed = Ui.Check(L.T("مواصلة مشاركة التورنت بعد اكتمال التحميل (يساعد الآخرين)"), _s.TorrentSeedAfterDone);
+        _torrentSeed.Margin = new Thickness(0, 6, 0, 0);
+        p.Children.Add(_torrentSeed);
+        p.Children.Add(Ui.Label(L.T("حد أقصى لسرعة الرفع KB/ث (0 = بدون حد)")));
+        _torrentUpload.Text = _s.TorrentUploadKBps.ToString();
+        _torrentUpload.Width = 140;
+        _torrentUpload.HorizontalAlignment = HorizontalAlignment.Left;
+        p.Children.Add(_torrentUpload);
+        p.Children.Add(Ui.Label(L.T("منفذ التورنت (يتطبّق بعد إعادة تشغيل البرنامج)")));
+        _torrentPort.Text = _s.TorrentPort.ToString();
+        _torrentPort.Width = 140;
+        _torrentPort.HorizontalAlignment = HorizontalAlignment.Left;
+        p.Children.Add(_torrentPort);
         return p;
     }
 
@@ -647,6 +673,10 @@ public sealed class SettingsWindow : Window
         _s.Connections = (int)_conn.Value;
         _s.MaxParallel = (int)_parallel.Value;
         _s.SpeedLimitKBps = int.TryParse(_limit.Text.Trim(), out var lim) && lim > 0 ? lim : 0;
+        _s.TorrentOpenWithApp = _torrentOpen.IsChecked == true;
+        _s.TorrentSeedAfterDone = _torrentSeed.IsChecked == true;
+        _s.TorrentUploadKBps = int.TryParse(_torrentUpload.Text.Trim(), out var up) && up > 0 ? up : 0;
+        _s.TorrentPort = int.TryParse(_torrentPort.Text.Trim(), out var port) && port is > 1024 and < 65536 ? port : 51413;
         _s.CaptureEnabled = _capture.IsChecked == true;
         _s.CaptureExtensions = Words(_exts.Text);
         _s.MinCaptureSizeKB = int.TryParse(_minSize.Text.Trim(), out var min) && min > 0 ? min : 0;
@@ -671,6 +701,7 @@ public sealed class SettingsWindow : Window
 
         _s.Save();
         AutoStart.Apply(_s.StartWithWindows);
+        TorrentAssociation.Apply(_s.TorrentOpenWithApp);
         _manager.Limiter.BytesPerSecond = _s.SpeedLimitKBps * 1024L;
         _manager.Save();
         Close();

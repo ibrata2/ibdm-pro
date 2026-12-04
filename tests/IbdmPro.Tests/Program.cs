@@ -346,6 +346,51 @@ var many = "[" + string.Join(",", Enumerable.Range(1, 14).Select(i => $"{{\"name
 Check(StoreFeed.Parse(many).Count == 10 && StoreFeed.Parse(many)[0].Slug == "a14" && StoreFeed.Parse("{\"apps\":" + many + "}").Count == 10, "store: only the newest 10");
 
 manager.Dispose();
+
+// Torrents: one engine on this computer shares a file; the app's torrent engine downloads it from that engine.
+{
+    var tdir = Path.Combine(work, "torrent");
+    var seedDir = Path.Combine(tdir, "seed");
+    Directory.CreateDirectory(seedDir);
+    var bytes = new byte[3_000_000];
+    new Random(7).NextBytes(bytes);
+    File.WriteAllBytes(Path.Combine(seedDir, "sample.bin"), bytes);
+    var dict = await new MonoTorrent.TorrentCreator().CreateAsync(new MonoTorrent.TorrentFileSource(Path.Combine(seedDir, "sample.bin")));
+    var torrentPath = Path.Combine(tdir, "sample.torrent");
+    File.WriteAllBytes(torrentPath, dict.Encode().ToArray());
+    var summary = Torrents.Read(torrentPath);
+    Check(summary is { Name: "sample.bin", Size: 3_000_000, Files.Count: 1 }, "torrent: name, size and files read from a .torrent file");
+    Check(Torrents.IsMagnet("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Some+Name")
+          && Torrents.MagnetName("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Some+Name") == "Some Name", "torrent: magnet link name");
+
+    var seedPort = 47000 + Random.Shared.Next(1000);
+    MonoTorrent.Client.EngineSettings Local(string cache, int p) => new MonoTorrent.Client.EngineSettingsBuilder
+    {
+        CacheDirectory = Path.Combine(tdir, cache), AllowPortForwarding = false, AllowLocalPeerDiscovery = false, DhtEndPoint = null,
+        ListenEndPoints = new Dictionary<string, System.Net.IPEndPoint> { ["ipv4"] = new(System.Net.IPAddress.Loopback, p) },
+    }.ToSettings();
+    var seeder = new MonoTorrent.Client.ClientEngine(Local("c1", seedPort));
+    var seed = await seeder.AddAsync(torrentPath, seedDir);
+    await seed.StartAsync();
+    Torrents.SettingsOverride = Local("c2", seedPort + 1);
+    var titem = new DownloadItem { Kind = DownloadKind.Torrent, Url = Torrents.Keep(torrentPath), Folder = Path.Combine(tdir, "down"), FileName = "sample.bin" };
+    using var tcts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+    var run = Torrents.DownloadAsync(titem, tcts.Token);
+    var engine = await Torrents.EngineAsync();
+    // no tracker or DHT here: tell it where the sharing engine is, until it has the file
+    while (!run.IsCompleted)
+    {
+        foreach (var t in engine.Torrents) await t.AddPeerAsync(new MonoTorrent.PeerInfo(new Uri($"ipv4://127.0.0.1:{seedPort}")));
+        await Task.WhenAny(run, Task.Delay(1500));
+    }
+    try { await run; } catch (Exception e) { Console.WriteLine("torrent: " + e.Message); }
+    var got = Path.Combine(titem.Folder, "sample.bin");
+    Check(File.Exists(got) && File.ReadAllBytes(got).AsSpan().SequenceEqual(bytes) && titem.Downloaded == bytes.Length,
+        "torrent: the whole file downloaded from another computer (peer) and checked");
+    await Torrents.ShutdownAsync();
+    await seeder.StopAllAsync();
+}
+
 // Suno: song page / sound address → the MP3 file; the name from the page.
 Check(Suno.FileUrl("https://suno.com/song/A616F223-4ad3-4699-a953-a83d9a0e0411?sh=x") == "https://cdn1.suno.ai/a616f223-4ad3-4699-a953-a83d9a0e0411.mp3"
     && Suno.FileUrl("https://audiopipe.suno.ai/?item_id=a616f223-4ad3-4699-a953-a83d9a0e0411") == "https://cdn1.suno.ai/a616f223-4ad3-4699-a953-a83d9a0e0411.mp3"

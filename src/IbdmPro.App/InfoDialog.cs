@@ -13,6 +13,7 @@ public static class Capture
 {
     public static void Handle(CaptureRequest req)
     {
+        if (IsTorrent(req)) { TorrentWindow.Open(req); return; }
         if (req.Kind is "media" or "audio" || Settings.Current.ShowInfoBeforeDownload) { InfoDialog.Open(req); return; }
         _ = Quick(req);
     }
@@ -22,6 +23,7 @@ public static class Capture
     {
         var probe = await Http.ProbeAsync(req.Url, req.ToRequestInfo());
         if (probe.Error is not null || probe.LooksLikeWebPage) { InfoDialog.Open(req); return; }
+        if (IsTorrent(probe)) { TorrentWindow.Open(req); return; }
         var s = Settings.Current;
         var name = FileNames.Clean(string.IsNullOrWhiteSpace(req.FileName) ? probe.FileName : Path.GetFileName(req.FileName));
         var cat = s.CategoryFor(name);
@@ -33,6 +35,16 @@ public static class Capture
         IbdmApp.Instance.Manager.Add(item, start: true);
         IbdmApp.Instance.Tray?.Notify(L.T("بدأ التحميل"), $"{name} — {Fmt.Size(probe.Size)}", null);
     }
+
+    /// <summary>A magnet link or a .torrent file (clicked on a download site): it goes to the torrent window.</summary>
+    public static bool IsTorrent(CaptureRequest req) =>
+        req.Kind == "torrent" || Torrents.IsMagnet(req.Url) || Torrents.IsTorrentFile(req.FileName ?? "")
+        || string.Equals(req.Mime, "application/x-bittorrent", StringComparison.OrdinalIgnoreCase)
+        || (Uri.TryCreate(req.Url, UriKind.Absolute, out var u) && Torrents.IsTorrentFile(u.AbsolutePath))
+        || (!req.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && Torrents.IsTorrentFile(req.Url) && File.Exists(req.Url));
+
+    public static bool IsTorrent(ProbeResult p) =>
+        Torrents.IsTorrentFile(p.FileName ?? "") || (p.ContentType ?? "").Contains("bittorrent", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>"معلومات الملف": shown before every download. It checks the link and shows the name, size and type,
@@ -319,6 +331,14 @@ public sealed class InfoDialog : Window
     private void ShowFile()
     {
         var p = _probe!;
+        if (Capture.IsTorrent(p))
+        {
+            // A .torrent file: it opens in the torrent window (its files are downloaded with the torrent engine).
+            var req = _req;
+            if (string.IsNullOrWhiteSpace(req.FileName)) req.FileName = p.FileName;
+            Dispatcher.BeginInvoke(() => { Close(); TorrentWindow.Open(req); });
+            return;
+        }
         var name = !string.IsNullOrWhiteSpace(_req.FileName) ? FileNames.Clean(Path.GetFileName(_req.FileName)) : p.FileName;
         var ext = Path.GetExtension(p.FileName);
         // A song's name can have a dot in it ("Song v2.5"): it gets the file's own type after it.
