@@ -99,6 +99,7 @@ public sealed class ProgressWindow : Window
             Grid.SetRow(l, i);
             facts.Children.Add(l);
             var v = rows[i].Item2;
+            if (v is TextBlock { FlowDirection: FlowDirection.LeftToRight } tb) tb.TextAlignment = TextAlignment.Right;
             Grid.SetRow(v, i);
             Grid.SetColumn(v, 1);
             facts.Children.Add(v);
@@ -198,6 +199,8 @@ public sealed class ProgressWindow : Window
         var c = Look.Text(info, 12, fg);
         Grid.SetColumn(b, 1);
         Grid.SetColumn(c, 2);
+        b.TextAlignment = TextAlignment.Right;
+        c.Margin = new Thickness(16, 0, 0, 0);
         g.Children.Add(a);
         g.Children.Add(b);
         g.Children.Add(c);

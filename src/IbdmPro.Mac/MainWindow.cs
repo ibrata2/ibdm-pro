@@ -71,7 +71,7 @@ public sealed class MainWindow : Window
     private bool _sortDesc = true;
 
     /// <summary>Column widths of the list (header and rows share them).</summary>
-    private const string Columns = "320,80,90,190,105,95,108,128,140";
+    private const string Columns = "3*,80,90,170,95,90,104,128,2*";
 
     /// <summary>The category icons (the Windows version uses Segoe glyphs; here the same shapes as paths).</summary>
     public static string CategoryIcon(Category c) => c.Folder.ToLowerInvariant() switch
@@ -602,6 +602,8 @@ public sealed class MainWindow : Window
         Head(8, L.T("الوصف"), "description");
 
         _list.ItemsSource = _rows;
+        // rows line up with the header: no inner padding around each row
+        _list.Styles.Add(new Avalonia.Styling.Style(x => x.OfType<ListBoxItem>()) { Setters = { new Avalonia.Styling.Setter(ListBoxItem.PaddingProperty, new Thickness(0)) } });
         _list.SelectionMode = SelectionMode.Multiple;
         _list.Background = Brushes.Transparent;
         _list.ItemTemplate = new FuncDataTemplate<Row>((_, _) => RowView(), supportsRecycling: true);
@@ -616,12 +618,12 @@ public sealed class MainWindow : Window
         menu.Opening += (_, e) => { if (Selected().Count == 0) e.Cancel = true; else FillMenu(menu); };
         _list.ContextMenu = menu;
 
-        var panel = new DockPanel { FlowDirection = FlowDirection.LeftToRight };
+        var panel = new DockPanel();
         var headBorder = new Border { Child = header, BorderBrush = Look.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
         DockPanel.SetDock(headBorder, Dock.Top);
         panel.Children.Add(headBorder);
         panel.Children.Add(_list);
-        return new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        return panel;
     }
 
     /// <summary>One row: icon + name, category, size, state with a bar, time left, speed, buttons, date, description.</summary>

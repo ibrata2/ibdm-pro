@@ -85,7 +85,8 @@ public sealed class SettingsWindow : Window
         var main = new DockPanel();
         DockPanel.SetDock(bottom, Dock.Bottom);
         main.Children.Add(bottom);
-        main.Children.Add(new ScrollViewer { Content = _page, Padding = new Thickness(22, 16, 22, 4) });
+        _page.Margin = new Thickness(22, 16, 22, 4);
+        main.Children.Add(new ScrollViewer { Content = _page });
         var root = new DockPanel();
         DockPanel.SetDock(side, Dock.Left);
         root.Children.Add(side);
