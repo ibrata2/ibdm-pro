@@ -1,32 +1,12 @@
-x_1337x.la.html 200 22698 https://1337x.la/sort-search/ubuntu/seeders/desc/1/
-x_1337x.st.html 403 5177 https://1337x.st/sort-search/ubuntu/seeders/desc/1/
-x_x1337x.ws.html 403 5183 https://x1337x.ws/sort-search/ubuntu/seeders/desc/1/
-x_1337xx.to.html 403 5263 https://1337xx.to/sort-search/ubuntu/seeders/desc/1/
-curl: (60) SSL certificate OpenSSL verify result: unable to get local issuer certificate (20)
-More details here: https://curl.se/docs/sslcerts.html
-
-curl failed to verify the legitimacy of the server and therefore could not
-establish a secure connection to it. To learn more about this situation and
-how to fix it, please visit the webpage mentioned above.
-x_1337x.so.html 000 0 https://1337x.so/sort-search/ubuntu/seeders/desc/1/
-x_1337x.so.html FAIL
-x_1337x.to.html 403 5238 https://1337x.to/sort-search/ubuntu/seeders/desc/1/
-curl: (6) Could not resolve host: 1337x.gd
-x_1337x.gd.html 000 0 https://1337x.gd/sort-search/ubuntu/seeders/desc/1/
-x_1337x.gd.html FAIL
-x_1337xto.to.html 404 256 https://1337xto.to/sort-search/ubuntu/seeders/desc/1/
-yts_yts.lt.json 200 6362 https://yts.pw/api/v2/list_movies.json?query_term=matrix&limit=2
-yts_yts.am.json 200 6362 https://yts.pw/api/v2/list_movies.json?query_term=matrix&limit=2
-yts_yts.ag.json 200 6362 https://yts.pw/api/v2/list_movies.json?query_term=matrix&limit=2
-yts_yts.rs.json 200 4014 https://yts.rs/api/v2/list_movies.json?query_term=matrix&limit=2
-yts_yts.bz.json 200 6362 https://yts.pw/api/v2/list_movies.json?query_term=matrix&limit=2
-yts_yts.hn.json 200 4014 https://yts.hn/api/v2/list_movies.json?query_term=matrix&limit=2
-yts_yts.do.json 200 13723 https://yts.do/api/v2/list_movies.json?query_term=matrix&limit=2
-tgx_torrentgalaxy.info.html 410 545 https://torrentgalaxy.info/torrents.php?search=ubuntu&sort=seeders&order=desc
-curl: (28) Connection timed out after 25002 milliseconds
-tgx_tgx.rs.html 000 0 https://tgx.rs/torrents.php?search=ubuntu&sort=seeders&order=desc
-tgx_tgx.rs.html FAIL
-tgx_torrentgalaxy.mx.html 521 16 https://torrentgalaxy.mx/torrents.php?search=ubuntu&sort=seeders&order=desc
-tgx_torrentgalaxy.hair.html 200 19230 https://torrentkong.cc/
-tdl_game.xml 200 24987 https://www.torrentdownloads.pro/rss.xml?type=search&search=gta
-detail_1337x.la.html 200 21320 https://1337x.la/torrent/2099267/Ubuntu-MATE-16-04-2-MATE-armhf-img-xz-Uzerus/
+a1.html 200 23152 https://1337x.la/sort-search/the+matrix/seeders/desc/1/
+a2.html 200 23176 https://1337x.la/sort-search/the%20matrix/seeders/desc/1/
+a3.html 200 22920 https://1337x.la/search/the+matrix/1/
+a4.html 200 23152 https://1337x.la/sort-search/the-matrix/seeders/desc/1/
+a5.html 200 23182 https://1337x.la/category-search/the+matrix/Movies/1/
+a6.html 200 23626 https://1337x.la/sort-search/matrix/seeders/desc/1/
+a1.html: href="/torrent/4050035/The-Lion-King-2019-BluRay-1080p-YTS-YIFY/" href="/torrent/3264814/Ant-Man-and-the-Wasp-2018-WEBRip-1080p-YTS-YIFY/" href="/torrent/3337813/The-Equalizer-2-2018-WEBRip-720p-YTS-YIFY/" 
+a2.html: href="/torrent/4050035/The-Lion-King-2019-BluRay-1080p-YTS-YIFY/" href="/torrent/3264814/Ant-Man-and-the-Wasp-2018-WEBRip-1080p-YTS-YIFY/" href="/torrent/3337813/The-Equalizer-2-2018-WEBRip-720p-YTS-YIFY/" 
+a3.html: href="/torrent/4050035/The-Lion-King-2019-BluRay-1080p-YTS-YIFY/" href="/torrent/3264814/Ant-Man-and-the-Wasp-2018-WEBRip-1080p-YTS-YIFY/" href="/torrent/3337813/The-Equalizer-2-2018-WEBRip-720p-YTS-YIFY/" 
+a4.html: href="/torrent/4050035/The-Lion-King-2019-BluRay-1080p-YTS-YIFY/" href="/torrent/3264814/Ant-Man-and-the-Wasp-2018-WEBRip-1080p-YTS-YIFY/" href="/torrent/3337813/The-Equalizer-2-2018-WEBRip-720p-YTS-YIFY/" 
+a5.html: href="/torrent/4050035/The-Lion-King-2019-BluRay-1080p-YTS-YIFY/" href="/torrent/3264814/Ant-Man-and-the-Wasp-2018-WEBRip-1080p-YTS-YIFY/" href="/torrent/3337813/The-Equalizer-2-2018-WEBRip-720p-YTS-YIFY/" 
+a6.html: href="/torrent/5093050/The-Matrix-4-Resurrections-2021-1080p-WEBRip-x264/" href="/torrent/5092987/The-Matrix-4-Resurrections-2021-1080p-WEB-H264-NAISU/" href="/torrent/6340475/KMS-Matrix-v7-0-Activate-Windows-Office-New/" 
