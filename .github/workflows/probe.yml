@@ -14,12 +14,14 @@ jobs:
           mkdir out; cd out
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
           f() { curl -sSL -m 25 -A "$UA" -H "Accept-Language: en-US,en;q=0.9" -o "$1" -w "$1 %{http_code} %{size_download} %{url_effective}\n" "$2" >> status.txt 2>>status.txt || echo "$1 FAIL" >> status.txt; }
-          for d in 1337x.la 1337x.st x1337x.ws 1337xx.to 1337x.so 1337x.to 1337x.gd 1337xto.to; do f "x_$d.html" "https://$d/sort-search/ubuntu/seeders/desc/1/"; done
-          for d in yts.lt yts.am yts.ag yts.rs yts.bz yts.hn yts.do; do f "yts_$d.json" "https://$d/api/v2/list_movies.json?query_term=matrix&limit=2"; done
-          for d in torrentgalaxy.info tgx.rs torrentgalaxy.mx torrentgalaxy.hair; do f "tgx_$d.html" "https://$d/torrents.php?search=ubuntu&sort=seeders&order=desc"; done
-          f tdl_game.xml "https://www.torrentdownloads.pro/rss.xml?type=search&search=gta"
+          f a1.html "https://1337x.la/sort-search/the+matrix/seeders/desc/1/"
+          f a2.html "https://1337x.la/sort-search/the%20matrix/seeders/desc/1/"
+          f a3.html "https://1337x.la/search/the+matrix/1/"
+          f a4.html "https://1337x.la/sort-search/the-matrix/seeders/desc/1/"
+          f a5.html "https://1337x.la/category-search/the+matrix/Movies/1/"
+          f a6.html "https://1337x.la/sort-search/matrix/seeders/desc/1/"
+          for x in a*.html; do echo "$x: $(grep -o 'href="/torrent/[^"]*"' $x | head -3 | tr '\n' ' ')" >> status.txt; done
           cat status.txt
-          for x in x_*.html; do D=$(grep -o 'href="/torrent/[^"]*"' $x | head -1 | cut -d'"' -f2); if [ -n "$D" ]; then h=${x#x_}; h=${h%.html}; f "detail_$h.html" "https://$h$D"; break; fi; done
           cd ..
           git config user.name ci; git config user.email ci@example.com
           rm -rf probe-out; mv out probe-out
