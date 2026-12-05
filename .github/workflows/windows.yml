@@ -435,6 +435,12 @@ jobs:
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab files ; sleep 4 ; adb exec-out screencap -p > shots/5-files.png
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab settings ; sleep 2 ; adb exec-out screencap -p > shots/6-settings.png
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab youtube ; sleep 8 ; adb exec-out screencap -p > shots/7-youtube.png
+            # the same pages in Arabic (for the store pictures)
+            adb shell cmd locale set-app-locales com.ibrata2.ibradm --locales ar-IQ || true ; sleep 2 ; adb shell am force-stop com.ibrata2.ibradm
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab downloader ; sleep 6 ; adb exec-out screencap -p > shots/ar-1-downloader.png
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab files ; sleep 4 ; adb exec-out screencap -p > shots/ar-2-files.png
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab settings ; sleep 3 ; adb exec-out screencap -p > shots/ar-3-settings.png
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab youtube ; sleep 8 ; adb exec-out screencap -p > shots/ar-4-youtube.png
             adb shell content query --uri content://media/external/downloads --projection _display_name:_size:relative_path || true
             adb logcat -d | grep -iE "IBRA|youtubedl|AndroidRuntime" | tail -60 || true
       - uses: actions/upload-artifact@v4
@@ -498,6 +504,12 @@ jobs:
           xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
           xcrun simctl launch "$dev" com.ibrata2.ibradm -download "https://www.youtube.com/watch?v=jNQXAC9IVRw" -mode video; sleep 60
           xcrun simctl io "$dev" screenshot ../../build/ios-shots/2-video.png
+          # each page in Arabic, without the notifications question (for the store pictures)
+          for p in downloader files settings youtube; do
+            xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
+            xcrun simctl launch "$dev" com.ibrata2.ibradm -noNotifyPrompt YES -tab $p -AppleLanguages "(ar)" -AppleLocale ar_IQ; sleep 8
+            xcrun simctl io "$dev" screenshot ../../build/ios-shots/ar-$p.png
+          done
           xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
           xcrun simctl launch "$dev" com.ibrata2.ibradm -download "https://www.youtube.com/watch?v=jNQXAC9IVRw" -mode audio; sleep 60
           xcrun simctl io "$dev" screenshot ../../build/ios-shots/3-audio.png

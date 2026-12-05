@@ -12,7 +12,8 @@ private let pageBG = Color(white: 0.055)
 struct ContentView: View {
     @EnvironmentObject var dl: Downloader
     @Binding var incoming: String?
-    @State private var tab = 0
+    // the page to open on ("-tab files" when started by the build for its screenshots)
+    @State private var tab = ["youtube": 0, "downloader": 1, "files": 2, "settings": 3][UserDefaults.standard.string(forKey: "tab") ?? ""] ?? 0
     @State private var toast: String?
     @ObservedObject private var player = Player.shared
 

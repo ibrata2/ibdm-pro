@@ -7,6 +7,8 @@ final class Notify: NSObject, UNUserNotificationCenterDelegate {
     static func setUp() {
         let center = UNUserNotificationCenter.current()
         center.delegate = shared
+        // the build's screenshots are taken without the "allow notifications" question on top
+        if UserDefaults.standard.bool(forKey: "noNotifyPrompt") { return }
         center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
