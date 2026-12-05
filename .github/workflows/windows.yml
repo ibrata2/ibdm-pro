@@ -504,7 +504,10 @@ jobs:
           xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
           xcrun simctl launch "$dev" com.ibrata2.ibradm -download "https://www.youtube.com/watch?v=jNQXAC9IVRw" -mode video; sleep 60
           xcrun simctl io "$dev" screenshot ../../build/ios-shots/2-video.png
-          # each page in Arabic, without the notifications question (for the store pictures)
+          # each page in Arabic, without the notifications question (for the store pictures); a restart clears
+          # the question the first launch left on the screen
+          xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
+          xcrun simctl shutdown "$dev"; xcrun simctl boot "$dev"; xcrun simctl bootstatus "$dev" -b
           for p in downloader files settings youtube; do
             xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
             xcrun simctl launch "$dev" com.ibrata2.ibradm -noNotifyPrompt YES -tab $p -AppleLanguages "(ar)" -AppleLocale ar_IQ; sleep 8
