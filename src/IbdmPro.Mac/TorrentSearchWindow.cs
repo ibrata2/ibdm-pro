@@ -169,7 +169,7 @@ public sealed class TorrentSearchWindow : Window
 
         _list.ItemsSource = _rows;
         // rows line up with the header: no inner padding around each row
-        _list.Styles.Add(new Avalonia.Styling.Style(x => x.OfType<ListBoxItem>()) { Setters = { new Avalonia.Styling.Setter(ListBoxItem.PaddingProperty, new Thickness(0)) } });
+        _list.Styles.Add(new Avalonia.Styling.Style(x => Avalonia.Styling.Selectors.OfType<ListBoxItem>(x)) { Setters = { new Avalonia.Styling.Setter(ListBoxItem.PaddingProperty, new Thickness(0)) } });
         _list.SelectionMode = SelectionMode.Single;
         _list.Background = Brushes.Transparent;
         _list.ItemTemplate = new FuncDataTemplate<ResultRow>((_, _) => RowView(), supportsRecycling: true);
