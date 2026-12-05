@@ -357,7 +357,193 @@ jobs:
             بعد كل تحديث اضغط ⟳ على بطاقة الإضافة.
 
             **أندرويد:** حمّل **IBRA-Download-Manager-Android-arm64.apk** (أغلب الهواتف)، أو **‑armv7.apk** للهواتف القديمة، وثبّته.
+            **ماك:** **IBRA-Download-Manager-${{ steps.v.outputs.version }}-mac-arm64.dmg** لأجهزة Apple (M1، M2، M3، M4…)، أو **‑mac-x64.dmg** لأجهزة Intel. افتحه واسحب البرنامج على Applications، وأول مرة: إعدادات النظام ← الخصوصية والأمان ← «فتح على أي حال». إضافة Safari تنزل ويا البرنامج.
             **آيفون:** **IBRA-Download-Manager-iPhone-unsigned.ipa** غير موقّع — وقّعه وثبّته بأداة مثل Sideloadly أو AltStore.
+
+  mac:
+    name: Mac app (Apple chip + Intel) + Safari extension
+    needs: test
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version
+        id: v
+        run: echo "version=1.0.${{ github.run_number }}" >> $GITHUB_OUTPUT
+
+      - name: Publish the app (Apple chip and Intel)
+        run: |
+          for rid in osx-arm64 osx-x64; do
+            dotnet publish src/IbdmPro.Mac/IbdmPro.Mac.csproj -c Release -r $rid --self-contained -p:Version=${{ steps.v.outputs.version }} -p:DebugType=none -o build/publish-$rid
+            test -f build/publish-$rid/IBRADownloadManager
+          done
+
+      - name: Browser extensions (Chrome family, Firefox, Safari)
+        run: |
+          mkdir -p build/ext
+          cp -R extension build/ext/extension
+          python3 - "${{ steps.v.outputs.version }}" <<'PY'
+          import json, sys, shutil, copy
+          v = sys.argv[1]
+          p = 'build/ext/extension/manifest.json'
+          m = json.load(open(p, encoding='utf-8'))
+          m['version'] = v
+          json.dump(m, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+          shutil.copytree('build/ext/extension', 'build/ext/extension-firefox')
+          f = copy.deepcopy(m)
+          f['background'] = {'scripts': ['i18n.js', 'background.js']}
+          f['browser_specific_settings'] = {'gecko': {'id': 'ibdm-pro@ibraprogram', 'strict_min_version': '128.0'}}
+          json.dump(f, open('build/ext/extension-firefox/manifest.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+          shutil.copytree('build/ext/extension', 'build/ext/extension-safari')
+          s = copy.deepcopy(m)
+          s['background'] = {'scripts': ['i18n.js', 'background.js'], 'persistent': False}
+          s['permissions'] = [x for x in m['permissions'] if x != 'downloads']
+          json.dump(s, open('build/ext/extension-safari/manifest.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+          PY
+          cat build/ext/extension-safari/manifest.json | head -30
+
+      - name: Safari extension (its own small app, as Safari requires)
+        run: |
+          xcrun safari-web-extension-converter build/ext/extension-safari --project-location build/safari \
+            --app-name "IBRA Download Manager Extension" --bundle-identifier com.ibraprogram.ibdm.extension \
+            --macos-only --swift --no-open --no-prompt --copy-resources --force
+          proj=$(find build/safari -maxdepth 3 -name "*.xcodeproj" | head -1)
+          echo "project: $proj"
+          xcodebuild -project "$proj" -list
+          xcodebuild -project "$proj" -scheme "IBRA Download Manager Extension" -configuration Release -derivedDataPath build/dd \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION=${{ steps.v.outputs.version }} CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -20
+          app=$(find build/dd/Build/Products/Release -maxdepth 1 -name "*.app" | head -1)
+          echo "built: $app"
+          cp -R "$app" "build/IBRA Download Manager Extension.app"
+          ext=$(find "build/IBRA Download Manager Extension.app" -name "*.appex" | head -1)
+          # ad-hoc signature (no Apple account): Safari loads it with «Allow unsigned extensions»
+          ent_ext=$(find "$(dirname "$proj")" -name "*Extension.entitlements" | head -1)
+          ent_app=$(find "$(dirname "$proj")" -name "*.entitlements" ! -name "*Extension.entitlements" | head -1)
+          echo "entitlements: $ent_ext / $ent_app"
+          codesign -f -s - ${ent_ext:+--entitlements "$ent_ext"} "$ext"
+          codesign -f -s - ${ent_app:+--entitlements "$ent_app"} "build/IBRA Download Manager Extension.app"
+          codesign -dv "build/IBRA Download Manager Extension.app"
+          pluginkit -m -v -p com.apple.Safari.web-extension 2>/dev/null | head -5 || true
+
+      - name: Video tools for the Mac (yt-dlp, FFmpeg, Deno)
+        run: |
+          for arch in arm64 x64; do
+            t=build/tools-$arch; mkdir -p $t dl/$arch
+            curl -fsSL -o $t/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos
+            a=$([ $arch = arm64 ] && echo arm64 || echo amd64)
+            curl -fsSL -o dl/$arch/ffmpeg.zip "https://ffmpeg.martin-riedl.de/redirect/latest/macos/$a/release/ffmpeg.zip"
+            curl -fsSL -o dl/$arch/ffprobe.zip "https://ffmpeg.martin-riedl.de/redirect/latest/macos/$a/release/ffprobe.zip"
+            unzip -o -q dl/$arch/ffmpeg.zip -d $t
+            unzip -o -q dl/$arch/ffprobe.zip -d $t
+            d=$([ $arch = arm64 ] && echo aarch64 || echo x86_64)
+            curl -fsSL -o dl/$arch/deno.zip https://github.com/denoland/deno/releases/latest/download/deno-$d-apple-darwin.zip
+            unzip -o -q dl/$arch/deno.zip -d $t
+            chmod +x $t/*
+            ls -la $t
+            file $t/*
+          done
+          build/tools-arm64/yt-dlp --version
+          build/tools-arm64/ffmpeg -version | head -1
+          build/tools-arm64/deno --version | head -1
+
+      - name: App icon
+        run: |
+          mkdir -p build/AppIcon.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s assets/source/ibdm-icon-original.png --out build/AppIcon.iconset/icon_${s}x${s}.png >/dev/null
+            sips -z $((s*2)) $((s*2)) assets/source/ibdm-icon-original.png --out build/AppIcon.iconset/icon_${s}x${s}@2x.png >/dev/null
+          done
+          iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
+
+      - name: Build the .app bundles
+        run: |
+          V=${{ steps.v.outputs.version }}
+          for arch in arm64 x64; do
+            app="build/mac-$arch/IBRA Download Manager.app"
+            mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+            cp -R build/publish-osx-$arch/. "$app/Contents/MacOS/"
+            sed "s/{VERSION}/$V/g" src/IbdmPro.Mac/macos/Info.plist > "$app/Contents/Info.plist"
+            cp build/AppIcon.icns "$app/Contents/Resources/"
+            cp -R build/tools-$arch "$app/Contents/Resources/tools"
+            cp -R build/ext/extension build/ext/extension-firefox "$app/Contents/Resources/"
+            cp -R "build/IBRA Download Manager Extension.app" "$app/Contents/Resources/"
+            # ad-hoc signature (no Apple account): every program and library inside first, then the app
+            find "$app/Contents/MacOS" -type f | while read -r f; do
+              if file "$f" | grep -q Mach-O; then codesign -f -s - "$f"; fi
+            done
+            for f in "$app"/Contents/Resources/tools/*; do codesign -v "$f" 2>/dev/null || codesign -f -s - "$f"; done
+            codesign -f -s - "$app"
+            codesign -v --verbose=2 "$app"
+            du -sh "$app"
+          done
+
+      - name: Check the app starts, answers the extension, and reads the update feed
+        run: |
+          exe="build/mac-arm64/IBRA Download Manager.app/Contents/MacOS/IBRADownloadManager"
+          "$exe" --check-update build/check-update.txt; cat build/check-update.txt
+          mkdir -p build/snapshots-mac/screen
+          open "build/mac-arm64/IBRA Download Manager.app"
+          for i in $(seq 1 30); do curl -s -H "X-IBDM-Pro: 1" http://127.0.0.1:39401/ping && break; sleep 1; done
+          echo
+          sleep 4
+          screencapture -x build/snapshots-mac/screen/1-app-running.png || echo "screencapture failed"
+          open "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny"
+          sleep 8
+          screencapture -x build/snapshots-mac/screen/2-magnet-opened.png || true
+          find ~/.config ~/Library/Application\ Support -name log.txt 2>/dev/null | while read -r f; do echo "== $f"; tail -30 "$f"; done
+          ls -la ~/Library/Application\ Support/IBRA\ Download\ Manager/tools 2>/dev/null || true
+          pkill -f IBRADownloadManager || true
+
+      - name: Screenshots of every window (real renderer, Mac fonts)
+        run: |
+          exe="build/mac-arm64/IBRA Download Manager.app/Contents/MacOS/IBRADownloadManager"
+          for theme in glass glass-dark glass-white dark light; do
+            "$exe" --snapshot build/snapshots-mac/$theme --theme $theme || echo "snapshot run failed: $theme"
+          done
+          "$exe" --snapshot build/snapshots-mac/english --theme glass --lang en || echo "snapshot run failed: english"
+          find build/snapshots-mac -name "*.png" | sort
+          for f in $(find build/snapshots-mac -name "*.error.txt"); do echo "== $f"; head -20 "$f"; done
+
+      - name: Keep the screenshots (branch ci-snapshots-mac)
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          [ -d build/snapshots-mac ] || exit 0
+          cd build/snapshots-mac
+          git init -q
+          git checkout -q -b ci-snapshots-mac
+          git add -A
+          git -c user.name="IBDM build" -c user.email="build@ibraprogram" commit -q -m "Mac snapshots of ${{ steps.v.outputs.version }}"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-snapshots-mac
+
+      - name: DMG installers and update packages
+        run: |
+          V=${{ steps.v.outputs.version }}
+          mkdir -p build/release
+          for arch in arm64 x64; do
+            stage=build/dmg-$arch
+            mkdir -p $stage
+            cp -R "build/mac-$arch/IBRA Download Manager.app" $stage/
+            ln -s /Applications $stage/Applications
+            sed "s/{VERSION}/$V/g" installer/zip/welcome.txt > "$stage/اقرأني - مرحباً.txt"
+            sed "s/{VERSION}/$V/g" installer/zip/install-mac.txt > "$stage/تعليمات التثبيت.txt"
+            hdiutil create -volname "IBRA Download Manager $V" -srcfolder $stage -ov -format UDZO build/release/IBRA-Download-Manager-$V-mac-$arch.dmg
+            (cd build/mac-$arch && ditto -c -k --sequesterRsrc --keepParent "IBRA Download Manager.app" ../release/IBRA-Download-Manager-mac-$arch-app.zip)
+          done
+          ls -la build/release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: build/release/*
 
   android:
     name: Android app (APK)
@@ -539,7 +725,7 @@ jobs:
 
   mobile-release:
     name: Put the phone apps in the release
-    needs: [build, android, ios]
+    needs: [build, android, ios, mac]
     # Also when a phone build failed or was cancelled: the release then gets that phone's file from the previous
     # release, so the "latest" download links never break.
     if: always() && github.ref == 'refs/heads/main' && needs.build.result == 'success'
@@ -557,11 +743,16 @@ jobs:
         with:
           name: ios
           path: mobile
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: mac
+          path: mobile
       - name: Fill in what is missing from the previous release
         run: |
           mkdir -p mobile
           prev=$(gh release list -R ${{ github.repository }} --limit 10 --json tagName --jq '.[].tagName' | grep -v "^v1.0.${{ github.run_number }}$" | head -1)
-          for f in IBRA-Download-Manager-Android-arm64.apk IBRA-Download-Manager-Android-armv7.apk IBRA-Download-Manager-iPhone-unsigned.ipa; do
+          for f in IBRA-Download-Manager-Android-arm64.apk IBRA-Download-Manager-Android-armv7.apk IBRA-Download-Manager-iPhone-unsigned.ipa IBRA-Download-Manager-mac-arm64-app.zip IBRA-Download-Manager-mac-x64-app.zip; do
             if [ ! -f "mobile/$f" ] && [ -n "$prev" ]; then
               gh release download "$prev" -R ${{ github.repository }} -p "$f" -D mobile && echo "$f taken from $prev" || echo "$f is not in $prev either"
             fi
@@ -575,3 +766,5 @@ jobs:
             mobile/IBRA-Download-Manager-Android-arm64.apk
             mobile/IBRA-Download-Manager-Android-armv7.apk
             mobile/IBRA-Download-Manager-iPhone-unsigned.ipa
+            mobile/IBRA-Download-Manager-*-mac-*.dmg
+            mobile/IBRA-Download-Manager-mac-*-app.zip

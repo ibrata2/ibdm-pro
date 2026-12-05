@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The macOS app (Avalonia): the same download engine as Windows (IbdmPro.Core) with its own window. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>IBRADownloadManager</AssemblyName>
+    <RootNamespace>IbdmPro.Mac</RootNamespace>
+    <ApplicationIcon>..\..\assets\ibdm.ico</ApplicationIcon>
+    <AvaloniaVersion>11.2.3</AvaloniaVersion>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Skia" Version="$(AvaloniaVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <Using Include="IbdmPro.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\IbdmPro.Core\IbdmPro.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\ibdm-256.png" LogicalName="icon.png" />
+  </ItemGroup>
+</Project>

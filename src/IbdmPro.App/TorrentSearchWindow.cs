@@ -405,6 +405,7 @@ public sealed class TorrentSourcesWindow : Window
     private static TorrentSource Clone(TorrentSource s) => new()
     {
         Id = s.Id, Name = s.Name, Type = s.Type, Urls = [.. s.Urls], Enabled = s.Enabled, BuiltIn = s.BuiltIn, ActiveUrl = s.ActiveUrl, Note = s.Note,
+        Pattern = s.Pattern, DetailPattern = s.DetailPattern, FilterWords = s.FilterWords,
     };
 
     private void Fill()

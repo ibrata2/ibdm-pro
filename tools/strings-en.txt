@@ -606,3 +606,14 @@ Couldn't get the torrent link — try another result
 Programs, movies, games and series
 Searches the DHT network
 Russian — lots of games, movies and programs
+New message
+Click “Enable the Safari extension” — it opens the extension app that comes with the program, then Safari’s settings.
+If the extension does not show: Safari → Settings → Advanced → turn on “Show features for web developers”, then in the “Develop” menu turn on “Allow unsigned extensions”.
+Safari → Settings → Extensions: tick IBRA Download Manager and allow it on all websites.
+Note: Safari turns “Allow unsigned extensions” off every time it quits, so if the extension disappears, turn the option on again.
+Enable the Safari extension
+Open Safari
+After every update of the program, click the reload button ⟳ on the extension’s card on the extensions page.\nWhen the program is closed, the browser downloads as usual — so let it start with the Mac.
+Start IBDM Pro when the Mac starts (important so downloads are always caught)
+When the window is closed, the program keeps running in the menu bar at the top
+The glass styles use the Mac’s real glass: what is behind the window shows blurred.

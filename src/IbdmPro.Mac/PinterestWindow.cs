@@ -1,0 +1,181 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace IbdmPro.Mac;
+
+/// <summary>"ألبوم Pinterest": paste a board's link; every picture (original size) and video (best quality) of the
+/// board is downloaded into a folder named after the board (board sections go in sub-folders).</summary>
+public sealed class PinterestWindow : Window
+{
+    private readonly DownloadManager _manager;
+    private readonly TextBox _link = Look.Input();
+    private readonly TextBox _folder = Look.Input();
+    private readonly ComboBox _queue = new() { MinWidth = 160 };
+    private readonly CheckBox _zip = Look.Check(L.T("حفظ الألبوم بملف ZIP واحد (بدل مجلد)"), false);
+    private readonly CheckBox _startNow = Look.Check(L.T("ابدأ التحميل الآن (وإلا تُضاف إلى القائمة متوقفة)"), true);
+    private readonly TextBlock _status = Look.Text("", 12.5, Look.Muted, wrap: true);
+    private readonly StackPanel _result = new() { IsVisible = false };
+    private readonly TextBlock _boardName = Look.Text("", 15, Look.Ink, bold: true, wrap: true);
+    private readonly TextBlock _counts = Look.Text("", 13, Look.Ink, wrap: true);
+    private readonly Button _read, _download;
+    private Pinterest.Board? _board;
+    private List<Pinterest.Media> _media = [];
+    private CancellationTokenSource? _cts;
+
+    public static void Show(Window? owner, DownloadManager manager, string? url = null)
+    {
+        var w = new PinterestWindow(manager);
+        if (!string.IsNullOrWhiteSpace(url)) { w._link.Text = url.Trim(); w.Opened += async (_, _) => await w.ReadAsync(); }
+        else w.Opened += async (_, _) =>
+        {
+            try { var clip = (await Look.GetClipboard(w)).Trim(); if (Pinterest.IsPinterest(clip) && string.IsNullOrWhiteSpace(w._link.Text)) w._link.Text = clip; }
+            catch (Exception) { }
+        };
+        if (owner is { IsVisible: true }) _ = w.ShowDialog(owner); else w.Show();
+    }
+
+    internal PinterestWindow(DownloadManager manager)
+    {
+        _manager = manager;
+        Look.Setup(this, L.T("ألبوم Pinterest"), 600, 520);
+        SizeToContent = SizeToContent.Height;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        CanResize = false;
+
+        var root = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
+        root.Children.Add(Look.Text(L.T("تحميل ألبوم كامل من Pinterest"), 16, Look.Ink, bold: true));
+        var hint = Look.Text(L.T("الصق رابط الألبوم (اللوحة) من Pinterest. تتحمّل كل الصور بأعلى دقة وكل الفيديوهات بأفضل جودة، داخل مجلد باسم الألبوم."), 12, Look.Muted, wrap: true);
+        hint.Margin = new Thickness(0, 4, 0, 12);
+        root.Children.Add(hint);
+
+        root.Children.Add(Look.Label(L.T("رابط الألبوم")));
+        var linkRow = new DockPanel();
+        _read = Look.Button(L.T("قراءة الألبوم"), Look.Icons.Search, false, async () => await ReadAsync());
+        _read.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(_read, Dock.Right);
+        linkRow.Children.Add(_read);
+        _link.FlowDirection = FlowDirection.LeftToRight;
+        linkRow.Children.Add(_link);
+        root.Children.Add(linkRow);
+
+        _status.Margin = new Thickness(0, 10, 0, 0);
+        root.Children.Add(_status);
+
+        // after reading: the album, where it goes, and the download button
+        var info = new StackPanel();
+        info.Children.Add(_boardName);
+        _counts.Margin = new Thickness(0, 6, 0, 0);
+        info.Children.Add(_counts);
+        var card = Look.CardBox(info);
+        card.Margin = new Thickness(0, 12, 0, 0);
+        _result.Children.Add(card);
+        _result.Children.Add(Look.Label(L.T("يُحفظ في المجلد")));
+        var folderRow = new DockPanel();
+        var browse = Look.Button(L.T("تغيير…"), Look.Icons.Folder, false, async () =>
+        {
+            var d = await Look.PickFolder(this, L.T("اختر مجلد الحفظ"));
+            if (d is not null) _folder.Text = Path.Combine(d, Path.GetFileName(_folder.Text ?? ""));
+        });
+        browse.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(browse, Dock.Right);
+        folderRow.Children.Add(browse);
+        _folder.FlowDirection = FlowDirection.LeftToRight;
+        folderRow.Children.Add(_folder);
+        _result.Children.Add(folderRow);
+        var queueBox = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
+        queueBox.Children.Add(Look.Label(L.T("قائمة الانتظار")));
+        _queue.ItemsSource = Settings.Current.Queues.Select(q => q.Name).ToList();
+        _queue.SelectedIndex = 0;
+        _queue.HorizontalAlignment = HorizontalAlignment.Left;
+        queueBox.Children.Add(_queue);
+        _result.Children.Add(queueBox);
+        _zip.Margin = new Thickness(0, 0, 0, 4);
+        _result.Children.Add(_zip);
+        _result.Children.Add(_startNow);
+        root.Children.Add(_result);
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
+        _download = Look.Button(L.T("تحميل الألبوم كاملاً"), Look.Icons.Download, true, AddAll);
+        _download.IsEnabled = false;
+        var close = Look.Button(L.T("إغلاق"), click: Close);
+        close.IsCancel = true;
+        row.Children.Add(_download);
+        row.Children.Add(close);
+        root.Children.Add(row);
+        Content = root;
+        Closed += (_, _) => _cts?.Cancel();
+    }
+
+    private async Task ReadAsync()
+    {
+        var url = (_link.Text ?? "").Trim();
+        if (url.Length == 0) { _status.Text = L.T("الصق رابط الألبوم أولاً."); return; }
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        _read.IsEnabled = false;
+        _download.IsEnabled = false;
+        _result.IsVisible = false;
+        _status.Foreground = Look.Muted;
+        _status.Text = L.T("جاري قراءة الألبوم…");
+        try
+        {
+            _board = await Pinterest.GetBoardAsync(Http.Client, url, ct);
+            var title = _board.SectionName is null ? _board.Name : $"{_board.Name} — {_board.SectionName}";
+            _status.Text = L.F("جاري جمع الصور والفيديوهات من «{0}»…", title);
+            _media = await Pinterest.GetMediaAsync(Http.Client, _board, n => Dispatcher.UIThread.Post(() => _status.Text = L.F("جاري جمع الصور والفيديوهات من «{0}»… ({1})", title, n)), ct);
+            if (_media.Count == 0) { _status.Foreground = Look.Red; _status.Text = L.T("لم يتم العثور على صور أو فيديوهات في هذا الألبوم (ربما فارغ أو خاص)."); return; }
+            _boardName.Text = title;
+            var pics = _media.Count(m => !m.IsVideo);
+            var vids = _media.Count - pics;
+            var sections = _media.Select(m => m.Section).Where(s => s is not null).Distinct().Count();
+            _counts.Text = L.F("{0} صورة و {1} فيديو", pics, vids) + (sections > 0 ? " — " + L.F("{0} أقسام (كل قسم بمجلد داخل الألبوم)", sections) : "")
+                + "\n" + L.F("صاحب الألبوم: {0}", _board.Owner);
+            var s = Settings.Current;
+            var cat = s.CategoryNamed("صور") ?? s.CategoryFor("a.jpg");
+            _folder.Text = Path.Combine(s.FolderFor(cat), FileNames.Clean(_board.SectionName ?? _board.Name, "Pinterest"));
+            _status.Text = "";
+            _result.IsVisible = true;
+            _download.IsEnabled = true;
+            _download.IsDefault = true;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e)
+        {
+            Log.Write($"pinterest {url}: {e.Message}");
+            _status.Foreground = Look.Red;
+            _status.Text = e is InvalidOperationException ? e.Message : L.F("تعذرت قراءة الألبوم: {0}", e.Message);
+        }
+        finally { _read.IsEnabled = true; }
+    }
+
+    /// <summary>The whole album is ONE download in the list (not one per picture): it downloads its files a few
+    /// at a time into the album's folder (or one ZIP), and carries on where it stopped.</summary>
+    private void AddAll()
+    {
+        if (_board is null || _media.Count == 0) return;
+        var target = (_folder.Text ?? "").Trim().TrimEnd('\\', '/');
+        var parent = Path.GetDirectoryName(target);
+        var name = Path.GetFileName(target);
+        if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(name)) return;
+        try { Directory.CreateDirectory(parent); }
+        catch (Exception e) { _ = Look.Message(this, L.T("تعذر إنشاء المجلد"), e.Message); return; }
+        var s = Settings.Current;
+        var zip = _zip.IsChecked == true;
+        if (zip) name = Path.GetFileName(FileNames.Unique(Path.Combine(parent, name + ".zip")));
+        var cat = s.CategoryNamed("صور") ?? s.CategoryFor("a.jpg");
+        var item = new DownloadItem
+        {
+            Kind = DownloadKind.Album, Url = (_link.Text ?? "").Trim(), PageUrl = (_link.Text ?? "").Trim(), FileName = name, Folder = parent,
+            Category = cat.Name, QueueName = _queue.SelectedItem as string ?? Settings.DefaultQueueName, AlbumZip = zip, TotalBytes = -1,
+            Quality = L.F("{0} ملف", _media.Count),
+        };
+        if (_startNow.IsChecked == true) _manager.Enqueue(item);
+        else _manager.Add(item, false);
+        Log.Write($"pinterest album: {_board.Name} ({_media.Count} files) → {item.FullPath}");
+        Close();
+    }
+}

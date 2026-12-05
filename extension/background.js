@@ -163,7 +163,9 @@ async function capture(item, found) {
   }
 }
 
-if (api.downloads.onDeterminingFilename) {
+if (!api.downloads) {
+  // Safari has no downloads API for extensions: content.js takes links to files when they are clicked.
+} else if (api.downloads.onDeterminingFilename) {
   // Chrome, Edge, Brave, Opera: decide before the browser saves anything.
   api.downloads.onDeterminingFilename.addListener((item, suggest) => {
     shouldCapture(item).then(found => {
@@ -229,10 +231,16 @@ api.contextMenus.onClicked.addListener(async (info, tab) => {
 
 const tabMedia = new Map(); // tabId -> Map(url -> {url, size, type})
 
+// Safari watches requests only in some cases (and without the headers): a listener it refuses is simply left out.
+function onHeaders(fn, filter, extra) {
+  try { api.webRequest.onHeadersReceived.addListener(fn, filter, extra); }
+  catch (e) { try { api.webRequest.onHeadersReceived.addListener(fn, filter); } catch (x) { } }
+}
+
 const MEDIA_EXT = /\.(mp4|webm|mkv|mov|m4v|flv|3gp|mp3|m4a|aac|ogg|opus|wav|flac|m3u8|mpd)(\?|$)/i;
 const SEGMENT = /\.(ts|m4s|aac\.part)(\?|$)|[?&](range|bytestart)=|\/seg-?\d+|segment\d|frag\d|chunk-?\d/i;
 
-api.webRequest.onHeadersReceived.addListener(details => {
+onHeaders(details => {
   if (details.tabId < 0 || details.statusCode >= 400) return;
   const url = details.url;
   if (!/^https?:/i.test(url) || SEGMENT.test(url)) return;
@@ -260,7 +268,7 @@ api.webRequest.onHeadersReceived.addListener(details => {
 const SUNO_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const sunoPlaying = new Map(); // tabId -> { id, file }
 const fromSuno = d => /^https?:\/\/([\w-]+\.)*suno\.(com|ai)(\/|$)/i.test(d.initiator || d.documentUrl || d.originUrl || '');
-api.webRequest.onHeadersReceived.addListener(d => {
+onHeaders(d => {
   if (d.tabId < 0 || d.statusCode >= 400 || !fromSuno(d) || /image_|\.(jpe?g|png|webp|gif|m3u8)(\?|$)/i.test(d.url)) return;
   const m = SUNO_ID.exec(d.url);
   if (!m) return;
@@ -361,8 +369,20 @@ async function handle(msg, sender, reply) {
       });
       if (!ok) { appCheckedAt = 0; refreshBadge(); }
       reply({ ok });
+    } else if (msg.cmd === 'link') {
+      // Safari: a link to a file clicked on a page (there is no downloads API to take it from).
+      const { paused } = await api.storage.local.get({ paused: false });
+      const cfg = await ping(true);
+      const page = sender.tab ? sender.tab.url : '';
+      const ok = !paused && !!cfg && cfg.capture && /^https?:/i.test(msg.url || '') && !isExcluded(msg.url, cfg.excluded) && !isExcluded(page, cfg.excluded)
+        && await sendToApp({
+          kind: /\.torrent$/i.test(msg.name || '') ? 'torrent' : 'file', url: msg.url, pageUrl: page, referrer: page, title: msg.title || '',
+          fileName: msg.name || '', cookies: await cookiesFor(msg.url), userAgent: navigator.userAgent,
+        });
+      if (!ok) { appCheckedAt = 0; refreshBadge(); }
+      reply({ ok });
     } else if (msg.cmd === 'ping') {
-      reply({ app: await ping() });
+      reply({ app: await ping(), noDownloads: !api.downloads });
     }
   }
 }

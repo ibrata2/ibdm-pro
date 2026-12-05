@@ -397,3 +397,30 @@ if (!window.__ibdmMagnets) window.__ibdmMagnets = true, document.addEventListene
     api.runtime.sendMessage({ cmd: 'magnet', url: href, title: document.title }).then(r => { if (!r || !r.ok) back(); }).catch(back);
   } catch (x) { back(); }
 }, true);
+
+// Safari has no downloads API for extensions: a link to a file (by its extension, from the app's list) is handed
+// to the app when clicked. If the app is not running or does not want it, the browser opens the link as before.
+if (!window.__ibdmLinks) {
+  window.__ibdmLinks = true;
+  let cfg = null;
+  try { api.runtime.sendMessage({ cmd: 'ping' }).then(r => { if (r && r.noDownloads && r.app) cfg = r.app; }).catch(() => { }); } catch (x) { }
+  document.addEventListener('click', e => {
+    if (!cfg || !cfg.capture) return;
+    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || a.dataset.ibdmPass) return;
+    let u;
+    try { u = new URL(a.href); } catch (x) { return; }
+    if (!/^https?:$/.test(u.protocol)) return;
+    let name = '';
+    try { name = decodeURIComponent(u.pathname.split('/').pop() || ''); } catch (x) { name = u.pathname.split('/').pop() || ''; }
+    const dot = name.lastIndexOf('.');
+    const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+    if (!(ext === 'torrent' || (cfg.extensions || []).includes(ext))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const back = () => { a.dataset.ibdmPass = '1'; a.click(); setTimeout(() => { delete a.dataset.ibdmPass; }, 500); };
+    try {
+      api.runtime.sendMessage({ cmd: 'link', url: a.href, name: (a.getAttribute('download') || name), title: document.title }).then(r => { if (!r || !r.ok) back(); }).catch(back);
+    } catch (x) { back(); }
+  }, true);
+}
