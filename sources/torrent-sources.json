@@ -21,15 +21,16 @@
   "name": "1337x",
   "type": "html",
   "urls": [
-   "https://1337x.la/sort-search/{q+}/seeders/desc/1/",
-   "https://1337x.to/sort-search/{q+}/seeders/desc/1/",
-   "https://1337x.st/sort-search/{q+}/seeders/desc/1/",
-   "https://x1337x.ws/sort-search/{q+}/seeders/desc/1/",
-   "https://1337xx.to/sort-search/{q+}/seeders/desc/1/"
+   "https://1337x.la/sort-search/{qw}/seeders/desc/1/",
+   "https://1337x.to/sort-search/{qw}/seeders/desc/1/",
+   "https://1337x.st/sort-search/{qw}/seeders/desc/1/",
+   "https://x1337x.ws/sort-search/{qw}/seeders/desc/1/",
+   "https://1337xx.to/sort-search/{qw}/seeders/desc/1/"
   ],
   "pattern": "<a href=\"/sub/(?<cat>[a-z]+)/[^\"]*\" class=\"icon\">.*?<a href=\"(?<page>/torrent/\\d+/[^\"]+)\">(?<name>[^<]+)</a></td>\\s*<td class=\"coll-2 seeds\">(?<seeds>\\d+)</td>\\s*<td class=\"coll-3 leeches\">(?<peers>\\d+)</td>\\s*<td class=\"coll-date\">(?<date>[^<]*)</td>\\s*<td class=\"coll-4 size[^\"]*\">(?<size>[^<]+)<.*?<td class=\"coll-5 [^\"]*\"><a href=\"/user/[^\"]*\">(?<uploader>[^<]*)</a>",
   "detailPattern": "href=\"(?<magnet>magnet:\\?[^\"]+)\"",
-  "note": "برامج وأفلام وألعاب ومسلسلات"
+  "note": "برامج وأفلام وألعاب ومسلسلات",
+  "filterWords": true
  },
  {
   "id": "bitsearch",

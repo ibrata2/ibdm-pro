@@ -315,9 +315,19 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # a copy with the version in its name (the plain name stays for the "latest" links and older updaters)
           Copy-Item ..\build\installer\IBRA-Download-Manager-Setup.exe "..\build\installer\IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.exe"
-          # the same installer inside a ZIP, for people downloading it by hand (browsers and antivirus programs warn
-          # less about a ZIP than about a program); the app's own updater keeps using the .exe
-          Compress-Archive -Path "..\build\installer\IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.exe" -DestinationPath "..\build\installer\IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.zip" -CompressionLevel Optimal -Force
+          # the same installer inside a ZIP named after the app and its version, with a welcome note and the
+          # installation steps, for people downloading it by hand (browsers and antivirus programs warn less about a
+          # ZIP than about a program); the app's own updater keeps using the .exe
+          $pack = "..\build\zip"
+          New-Item -ItemType Directory -Force $pack | Out-Null
+          Copy-Item "..\build\installer\IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.exe" $pack
+          $bom = New-Object System.Text.UTF8Encoding $true
+          [IO.File]::WriteAllText("$pack\اقرأني - مرحباً.txt", ((Get-Content zip\welcome.txt -Raw -Encoding utf8) -replace '\{VERSION\}', '${{ steps.v.outputs.version }}' -replace "`r?`n", "`r`n"), $bom)
+          [IO.File]::WriteAllText("$pack\تعليمات التثبيت.txt", ((Get-Content zip\install.txt -Raw -Encoding utf8) -replace '\{VERSION\}', '${{ steps.v.outputs.version }}' -replace "`r?`n", "`r`n"), $bom)
+          Compress-Archive -Path "$pack\*" -DestinationPath "..\build\installer\IBRA-Download-Manager-${{ steps.v.outputs.version }}.zip" -CompressionLevel Optimal -Force
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "..\build\installer\IBRA-Download-Manager-${{ steps.v.outputs.version }}.zip"))
+          $z.Entries | ForEach-Object { "zip: $($_.FullName) $($_.Length)" }; $z.Dispose()
           Get-ChildItem ..\build\installer | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4
@@ -335,13 +345,13 @@ jobs:
           files: |
             build/installer/IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.exe
             build/installer/IBRA-Download-Manager-Setup.exe
-            build/installer/IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.zip
+            build/installer/IBRA-Download-Manager-${{ steps.v.outputs.version }}.zip
             build/installer/IBRA-Download-Manager-Extension.zip
           body: |
             ## IBRA Download Manager ${{ steps.v.outputs.version }}
             مدير تحميل — برمجة و تطوير **ابراهيم الخزرجي**
 
-            **التثبيت:** حمّل **IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.zip**، فكّه وشغّل ملف التثبيت اللي بداخله. أو حمّل ملف التثبيت مباشرة **IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.exe**. إذا طلع تحذير Windows: More info ← Run anyway.
+            **التثبيت:** حمّل **IBRA-Download-Manager-${{ steps.v.outputs.version }}.zip**، فكّه وشغّل ملف التثبيت اللي بداخله (وبيه ملف تعليمات التثبيت). أو حمّل ملف التثبيت مباشرة **IBRA-Download-Manager-Setup-${{ steps.v.outputs.version }}.exe**. إذا طلع تحذير Windows: More info ← Run anyway.
 
             **إضافة المتصفح:** موجودة داخل البرنامج (زر «الإضافة» بالأعلى يشرح الخطوات)، أو حمّل **IBRA-Download-Manager-Extension.zip** وفكّه ثم من `chrome://extensions` فعّل Developer mode ← Load unpacked.
             بعد كل تحديث اضغط ⟳ على بطاقة الإضافة.

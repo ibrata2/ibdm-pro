@@ -424,6 +424,8 @@ manager.Dispose();
     Check(torznab.Count == 1 && torznab[0].Seeds == 12 && torznab[0].Size == 777 && torznab[0].Link.StartsWith("magnet:") && torznab[0].Kind == "movies", "torrent search: Torznab (Jackett) answer");
     Check(TorrentSearch.Classify("Cool Program 2024 v1.2.3 Portable", null) == "software" && TorrentSearch.Classify("Some Series Season 3 Complete", null) == "tv"
           && TorrentSearch.Classify("Artist - Album (2019) FLAC", null) == "music", "torrent search: kind from the name");
+    Check(TorrentSearch.HasAllWords("The.Matrix.1999.1080p", "the matrix") && !TorrentSearch.HasAllWords("The Lion King 2019", "the matrix")
+          && TorrentSearch.Expand("https://x/{qw}/", "the matrix") == "https://x/matrix/", "torrent search: all searched words, longest word in the address");
     var srcs = TorrentSearch.Defaults();
     var added = TorrentSearch.Merge(srcs, [new TorrentSource { Id = "new", Name = "New", Type = "rss", Urls = ["https://n/?q={q}"] }, new TorrentSource { Id = "yts", Name = "YTS", Type = "yts", Urls = ["https://yts.example"] }]);
     Check(added == 1 && srcs.Single(x => x.Id == "yts").Urls.Contains("https://yts.example") && srcs.Any(x => x.Id == "new"), "torrent search: new sources and new addresses from the online list");

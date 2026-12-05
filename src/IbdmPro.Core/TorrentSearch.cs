@@ -28,6 +28,9 @@ public sealed class TorrentSource
     public string? Pattern { get; set; }
     /// <summary>"html" sources whose list has no magnet (1337x…): found on the torrent's own page when it is downloaded.</summary>
     public string? DetailPattern { get; set; }
+    /// <summary>The site searches badly with several words (1337x mirrors): only results whose names hold every
+    /// searched word are kept (use {qw} — the longest word — in its address).</summary>
+    public bool FilterWords { get; set; }
 
     public IEnumerable<string> Order() => ActiveUrl is { } a && Urls.Contains(a) ? Urls.Where(u => u != a).Prepend(a) : Urls;
 }
@@ -67,7 +70,7 @@ public static class TorrentSearch
     [
         new() { Id = "knaben", Name = "Knaben", Type = "knaben", BuiltIn = true, Urls = ["https://api.knaben.org/v1"], Note = L.T("يجمع نتائج عدة مواقع تورنت") },
         new() { Id = "tpb", Name = "The Pirate Bay", Type = "apibay", BuiltIn = true, Urls = ["https://apibay.org"] },
-        new() { Id = "1337x", Name = "1337x", Type = "html", BuiltIn = true, Urls = ["https://1337x.la/sort-search/{q+}/seeders/desc/1/", "https://1337x.to/sort-search/{q+}/seeders/desc/1/", "https://1337x.st/sort-search/{q+}/seeders/desc/1/", "https://x1337x.ws/sort-search/{q+}/seeders/desc/1/", "https://1337xx.to/sort-search/{q+}/seeders/desc/1/"], Note = L.T("برامج وأفلام وألعاب ومسلسلات"), Pattern = """
+        new() { Id = "1337x", Name = "1337x", Type = "html", BuiltIn = true, FilterWords = true, Urls = ["https://1337x.la/sort-search/{qw}/seeders/desc/1/", "https://1337x.to/sort-search/{qw}/seeders/desc/1/", "https://1337x.st/sort-search/{qw}/seeders/desc/1/", "https://x1337x.ws/sort-search/{qw}/seeders/desc/1/", "https://1337xx.to/sort-search/{qw}/seeders/desc/1/"], Note = L.T("برامج وأفلام وألعاب ومسلسلات"), Pattern = """
 <a href="/sub/(?<cat>[a-z]+)/[^"]*" class="icon">.*?<a href="(?<page>/torrent/\d+/[^"]+)">(?<name>[^<]+)</a></td>\s*<td class="coll-2 seeds">(?<seeds>\d+)</td>\s*<td class="coll-3 leeches">(?<peers>\d+)</td>\s*<td class="coll-date">(?<date>[^<]*)</td>\s*<td class="coll-4 size[^"]*">(?<size>[^<]+)<.*?<td class="coll-5 [^"]*"><a href="/user/[^"]*">(?<uploader>[^<]*)</a>
 """, DetailPattern = """
 href="(?<magnet>magnet:\?[^"]+)"
@@ -154,6 +157,7 @@ href="(?<magnet>magnet:\?[^"]+)"
                 mine.Note = o.Note ?? mine.Note;
                 mine.Pattern = o.Pattern ?? mine.Pattern;
                 mine.DetailPattern = o.DetailPattern ?? mine.DetailPattern;
+                mine.FilterWords = o.FilterWords;
             }
         }
         return added;
@@ -210,13 +214,24 @@ href="(?<magnet>magnet:\?[^"]+)"
     private static async Task<List<TorrentResult>> AskAsync(TorrentSource s, string url, string q, CancellationToken ct)
     {
         var results = await AskRawAsync(s, url, q, ct);
+        if (s.FilterWords) results = results.Where(r => HasAllWords(r.Name, q)).ToList();
         return results.Select(r => r with { SourceId = s.Id }).ToList();
+    }
+
+    private static string[] Words(string s) =>
+        Regex.Split(s.ToLowerInvariant(), @"[^\p{L}\p{N}]+").Where(w => w.Length > 0).ToArray();
+
+    public static bool HasAllWords(string name, string q)
+    {
+        var have = Words(name).ToHashSet();
+        return Words(q).All(have.Contains);
     }
 
     /// <summary>The address with the searched text in it: {q} (as in a link), {q+} (spaces as +), {q-} (spaces as -).</summary>
     public static string Expand(string url, string q) =>
         url.Replace("{q}", Uri.EscapeDataString(q))
            .Replace("{q+}", string.Join("+", q.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString)))
+           .Replace("{qw}", Uri.EscapeDataString(Words(q).OrderByDescending(w => w.Length).FirstOrDefault() ?? q))
            .Replace("{q-}", string.Join("-", q.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString)));
 
     private static string Origin(string url) => Uri.TryCreate(url.Replace("{", "").Replace("}", ""), UriKind.Absolute, out var u) ? u.GetLeftPart(UriPartial.Authority) : "";
@@ -527,6 +542,7 @@ href="(?<magnet>magnet:\?[^"]+)"
     /// else from the usual words in torrent names.</summary>
     public static string Classify(string name, string? hint)
     {
+        if (hint == "tv" && !TvName.IsMatch(name) && MovieName.IsMatch(name) && Regex.IsMatch(name, @"\b(19|20)\d\d\b")) return "movies";
         if (hint is "tv" or "games" or "music") return hint;
         if (TvName.IsMatch(name)) return "tv";
         if (hint is not null && hint != "other") return hint == "software" && GameName.IsMatch(name) ? "games" : hint;
