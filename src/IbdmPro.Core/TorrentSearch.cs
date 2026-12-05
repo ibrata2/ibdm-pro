@@ -67,7 +67,7 @@ public static class TorrentSearch
     [
         new() { Id = "knaben", Name = "Knaben", Type = "knaben", BuiltIn = true, Urls = ["https://api.knaben.org/v1"], Note = L.T("يجمع نتائج عدة مواقع تورنت") },
         new() { Id = "tpb", Name = "The Pirate Bay", Type = "apibay", BuiltIn = true, Urls = ["https://apibay.org"] },
-        new() { Id = "1337x", Name = "1337x", Type = "html", BuiltIn = true, Urls = ["https://1337x.la/sort-search/{q}/seeders/desc/1/", "https://1337x.to/sort-search/{q}/seeders/desc/1/", "https://1337x.st/sort-search/{q}/seeders/desc/1/", "https://x1337x.ws/sort-search/{q}/seeders/desc/1/", "https://1337xx.to/sort-search/{q}/seeders/desc/1/"], Note = L.T("برامج وأفلام وألعاب ومسلسلات"), Pattern = """
+        new() { Id = "1337x", Name = "1337x", Type = "html", BuiltIn = true, Urls = ["https://1337x.la/sort-search/{q+}/seeders/desc/1/", "https://1337x.to/sort-search/{q+}/seeders/desc/1/", "https://1337x.st/sort-search/{q+}/seeders/desc/1/", "https://x1337x.ws/sort-search/{q+}/seeders/desc/1/", "https://1337xx.to/sort-search/{q+}/seeders/desc/1/"], Note = L.T("برامج وأفلام وألعاب ومسلسلات"), Pattern = """
 <a href="/sub/(?<cat>[a-z]+)/[^"]*" class="icon">.*?<a href="(?<page>/torrent/\d+/[^"]+)">(?<name>[^<]+)</a></td>\s*<td class="coll-2 seeds">(?<seeds>\d+)</td>\s*<td class="coll-3 leeches">(?<peers>\d+)</td>\s*<td class="coll-date">(?<date>[^<]*)</td>\s*<td class="coll-4 size[^"]*">(?<size>[^<]+)<.*?<td class="coll-5 [^"]*"><a href="/user/[^"]*">(?<uploader>[^<]*)</a>
 """, DetailPattern = """
 href="(?<magnet>magnet:\?[^"]+)"
@@ -407,6 +407,10 @@ href="(?<magnet>magnet:\?[^"]+)"
     /// the site's own fields or torznab:attr.</summary>
     public static List<TorrentResult> ParseRss(string xml, string source, string origin = "")
     {
+        // some sites add their ads after the feed: only the feed itself is read
+        var start = xml.IndexOf("<rss", StringComparison.OrdinalIgnoreCase);
+        var end = xml.LastIndexOf("</rss>", StringComparison.OrdinalIgnoreCase);
+        if (start >= 0 && end > start) xml = xml[start..(end + 6)];
         var doc = XDocument.Parse(xml);
         var list = new List<TorrentResult>();
         foreach (var item in doc.Descendants().Where(e => e.Name.LocalName == "item"))
@@ -435,7 +439,7 @@ href="(?<magnet>magnet:\?[^"]+)"
             if (seeds < 0 && Regex.Match(description, @"Seed(?:s|ers)?:?\s*(\d+)", RegexOptions.IgnoreCase) is { Success: true } sm) seeds = int.Parse(sm.Groups[1].Value);
             if (peers < 0 && Regex.Match(description, @"Leech(?:s|ers)?:?\s*(\d+)", RegexOptions.IgnoreCase) is { Success: true } lm) peers = int.Parse(lm.Groups[1].Value);
             var trusted = Field("trusted") is "Yes";
-            var page = Field("comments") ?? (Field("guid") is { } g && g.StartsWith("http") && !g.Contains("/download") ? g : null)
+            var page = (Field("comments") is { } cm && cm.StartsWith("http") ? cm : null) ?? (Field("guid") is { } g && g.StartsWith("http") && !g.Contains("/download") ? g : null)
                        ?? (rawLink.Length > 0 && !rawLink.StartsWith("magnet:") && Abs(rawLink) != link ? Abs(rawLink) : null);
             list.Add(new TorrentResult(title, size, seeds, peers, Date(Field("pubDate") ?? ""), Classify(title, CategoryWord(category)),
                 link, source, page, null, trusted));

@@ -436,7 +436,7 @@ manager.Dispose();
         {
             var sources = TorrentSearch.Defaults();
             var firstOf = new System.Collections.Concurrent.ConcurrentDictionary<string, TorrentResult>();
-            foreach (var word in new[] { "ubuntu", "big buck bunny" })
+            foreach (var word in new[] { "ubuntu", "big buck bunny", "the matrix" })
                 await TorrentSearch.SearchAsync(word, sources, (src, res, err) =>
                 {
                     if (res is { Count: > 0 }) firstOf.TryAdd(src.Id, res[0]);
