@@ -92,6 +92,53 @@ public static class Snapshots
         var q = s.Queues[0];
         q.ScheduleEnabled = true; q.StartTime = "02:30"; q.Daily = true; q.WhenDone = "shutdown";
         Save(new ScheduleWindow(q), Path.Combine(dir, "10-schedule.png"));
+
+        // Torrents: the add window with a torrent's files, the search, and the torrent section of the main window.
+        var files = new List<TorrentFileEntry>
+        {
+            new("Big Buck Bunny 2008 1080p/Big.Buck.Bunny.2008.1080p.BluRay.x264.mkv", 1_850_000_000),
+            new("Big Buck Bunny 2008 1080p/Subtitles/Arabic.srt", 48_000),
+            new("Big Buck Bunny 2008 1080p/Subtitles/English.srt", 52_000),
+            new("Big Buck Bunny 2008 1080p/Poster.jpg", 640_000),
+            new("Big Buck Bunny 2008 1080p/Sample.mkv", 38_000_000),
+        };
+        var summary = new TorrentSummary("Big Buck Bunny 2008 1080p", files.Sum(f => f.Length), "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", files);
+        Save(TorrentWindow.Preview(m, TorrentSearch.Magnet(summary.InfoHash, summary.Name), summary, 1), Path.Combine(dir, "11-torrent-add.png"));
+
+        TorrentResult R(string name, long size, int seeds, int peers, string date, string kind, string source, bool trusted = false) =>
+            new(name, size, seeds, peers, DateTime.Parse(date), kind, "magnet:?xt=urn:btih:" + Guid.NewGuid().ToString("N") + "00000000", source, null, null, trusted);
+        var results = new List<TorrentResult>
+        {
+            R("Big Buck Bunny (2008) [1080p] [BluRay] [YTS]", 1_420_000_000, 1284, 96, "2019-05-12", "movies", "YTS", true),
+            R("Big.Buck.Bunny.2008.2160p.UHD.BluRay.x265-OpenFilm", 4_900_000_000, 642, 51, "2021-03-02", "movies", "1337x"),
+            R("Big Buck Bunny 2008 720p WEB-DL", 416_000_000, 388, 17, "2017-08-24", "movies", "TorrentDownloads"),
+            R("Big Buck Bunny — Blender Open Movie (Complete Production Files)", 9_700_000_000, 214, 22, "2015-01-10", "other", "Internet Archive", true),
+            R("Big Buck Bunny Game Edition v1.2 x64 Portable", 1_100_000_000, 57, 9, "2024-06-30", "games", "Knaben · 1337x"),
+            R("Big Buck Bunny Soundtrack (FLAC)", 320_000_000, 33, 2, "2018-02-14", "music", "LimeTorrents"),
+            R("Big Buck Bunny Screensaver 3.0 Setup", 64_000_000, 12, 1, "2020-11-03", "software", "The Pirate Bay"),
+        };
+        var answers = new Dictionary<string, string>
+        {
+            ["knaben"] = "ok:21", ["tpb"] = "ok:21", ["1337x"] = "ok:6", ["bitsearch"] = "ok:20", ["limetorrents"] = "ok:40",
+            ["torrentdownloads"] = "ok:50", ["bt4g"] = "ok:15", ["rutor"] = "ok:3", ["yts"] = "ok:4", ["torrentscsv"] = "ok:1", ["nyaa"] = "ok:0", ["archive"] = "ok:60",
+        };
+        Save(TorrentSearchWindow.Preview("big buck bunny", results, answers), Path.Combine(dir, "12-torrent-search.png"));
+
+        DownloadItem T(string name, long total, double pct, DownloadStatus st, double speed, string info, bool seeding = false)
+        {
+            var i = Item(name, total, pct, st, speed, minutesAgo: 3);
+            i.Kind = DownloadKind.Torrent;
+            i.TorrentInfo = info;
+            i.Seeding = seeding;
+            return i;
+        }
+        T("Big Buck Bunny 2008 1080p", 1_888_740_000, 0.64, DownloadStatus.Downloading, 7_400_000, L.F("بذور {0} • نظراء {1} • رفع {2}/ث", 1284, 96, Fmt.Size(820_000)));
+        T("ubuntu-26.04-desktop-amd64.iso", 6_517_612_871, 0.27, DownloadStatus.Downloading, 11_200_000, L.F("بذور {0} • نظراء {1} • رفع {2}/ث", 113, 40, Fmt.Size(1_300_000)));
+        T("Sintel 2010 4K", 3_200_000_000, 1, DownloadStatus.Completed, 0, "", seeding: true);
+        app.Main.SetFilter("torrent");
+        app.Main.Sync();
+        Save(app.Main, Path.Combine(dir, "13-main-torrent.png"));
+        app.Main.SetFilter("all");
     }
 
     private static void Save(Window w, string file)

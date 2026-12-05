@@ -39,6 +39,19 @@ public sealed class TorrentWindow : Window
         Ui.ForceFront(w);
     }
 
+    /// <summary>For --snapshot: the window showing a torrent's files, as after reading a .torrent file.</summary>
+    internal static TorrentWindow Preview(DownloadManager manager, string link, TorrentSummary summary, int unticked)
+    {
+        var w = new TorrentWindow(manager);
+        w._link.Text = link;
+        w._source = link;
+        w._summary = summary;
+        w.ShowInfo(summary.Name, "", summary.Files);
+        foreach (var c in w._checks.TakeLast(unticked)) c.Box.IsChecked = false;
+        w.UpdateSize();
+        return w;
+    }
+
     private TorrentWindow(DownloadManager manager)
     {
         _manager = manager;

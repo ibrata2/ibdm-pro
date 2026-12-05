@@ -69,6 +69,17 @@ public sealed class TorrentSearchWindow : Window
         else w._query.Focus();
     }
 
+    /// <summary>For --snapshot: the window after a search, with these results and source answers.</summary>
+    internal static TorrentSearchWindow Preview(string query, IEnumerable<TorrentResult> results, Dictionary<string, string> answers)
+    {
+        var w = new TorrentSearchWindow();
+        w._query.Text = query;
+        foreach (var r in results) w._rows.Add(new ResultRow(r));
+        w.ShowSourceStatus(answers);
+        w._status.Text = L.F("{0} نتيجة — أجاب {1} من {2} مصدر", w._rows.Count, answers.Count, w._sources.Count(s => s.Enabled));
+        return w;
+    }
+
     private TorrentSearchWindow()
     {
         Ui.Setup(this, L.T("بحث التورنت"), 1080, 680);

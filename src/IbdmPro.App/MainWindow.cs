@@ -351,7 +351,7 @@ public sealed class MainWindow : Window
 
     private static UIElement Separator() => new Border { Width = 1, Height = 44, Background = Theme.Line, Margin = new Thickness(6, 10, 6, 10), VerticalAlignment = VerticalAlignment.Center };
 
-    private void SetFilter(string filter)
+    internal void SetFilter(string filter)
     {
         _filter = filter;
         foreach (var button in _nav.Children.OfType<RadioButton>())
