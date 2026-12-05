@@ -199,7 +199,7 @@ public sealed class ProgressWindow : Window
         var c = Look.Text(info, 12, fg);
         Grid.SetColumn(b, 1);
         Grid.SetColumn(c, 2);
-        b.TextAlignment = TextAlignment.Right;
+        b.TextAlignment = TextAlignment.Center;
         c.Margin = new Thickness(16, 0, 0, 0);
         g.Children.Add(a);
         g.Children.Add(b);

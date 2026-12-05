@@ -29,7 +29,7 @@ public sealed class Row(DownloadItem item) : INotifyPropertyChanged
     public string Eta => Item.Status == DownloadStatus.Downloading && Item.TotalBytes > 0 ? Fmt.Eta(Item.TotalBytes - Item.Downloaded, Item.Speed) : "";
     public string Status => Item.Status == DownloadStatus.Error ? L.T("خطأ — ") + Item.Error
         : Item.Status == DownloadStatus.Completed ? Item.StatusText
-        : Item.TotalBytes > 0 && Item.Downloaded > 0 ? $"⁦{Item.Percent:0.#}%⁩  {Item.StatusText}" : Item.StatusText;
+        : Item.TotalBytes > 0 && Item.Downloaded > 0 ? $"{Item.Percent:0.#}%  {Item.StatusText}" : Item.StatusText;
     public bool BarVisible => Item.Status is not (DownloadStatus.Completed or DownloadStatus.Error) && Item.TotalBytes > 0 && Item.Downloaded > 0;
     public string Category => L.T(Item.Category);
     public string Description => Item.Description ?? Item.Quality ?? "";
@@ -71,7 +71,7 @@ public sealed class MainWindow : Window
     private bool _sortDesc = true;
 
     /// <summary>Column widths of the list (header and rows share them).</summary>
-    private const string Columns = "3*,80,90,170,95,90,104,128,2*";
+    private const string Columns = "3*,80,90,200,95,90,104,128,2*";
 
     /// <summary>The category icons (the Windows version uses Segoe glyphs; here the same shapes as paths).</summary>
     public static string CategoryIcon(Category c) => c.Folder.ToLowerInvariant() switch
