@@ -163,8 +163,10 @@ public static class Snapshots
             bmp.Render(frame);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bmp));
-            using var f = File.Create(file);
-            enc.Save(f);
+            using (var f = File.Create(file)) enc.Save(f);
+            // the window gets its content back (the main window is pictured more than once)
+            frame.Child = null;
+            w.Content = content;
             Console.WriteLine($"snapshot {file}");
         }
         catch (Exception e)
