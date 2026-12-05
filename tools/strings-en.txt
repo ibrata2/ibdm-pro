@@ -601,3 +601,8 @@ Anime
 Getting the list of new sources…
 Checking sources… {0}/{1}
 No address
+Getting the torrent link from its page…
+Couldn't get the torrent link — try another result
+Programs, movies, games and series
+Searches the DHT network
+Russian — lots of games, movies and programs

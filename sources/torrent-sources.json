@@ -17,14 +17,80 @@
   ]
  },
  {
+  "id": "1337x",
+  "name": "1337x",
+  "type": "html",
+  "urls": [
+   "https://1337x.la/sort-search/{q}/seeders/desc/1/",
+   "https://1337x.to/sort-search/{q}/seeders/desc/1/",
+   "https://1337x.st/sort-search/{q}/seeders/desc/1/",
+   "https://x1337x.ws/sort-search/{q}/seeders/desc/1/",
+   "https://1337xx.to/sort-search/{q}/seeders/desc/1/"
+  ],
+  "pattern": "<a href=\"/sub/(?<cat>[a-z]+)/[^\"]*\" class=\"icon\">.*?<a href=\"(?<page>/torrent/\\d+/[^\"]+)\">(?<name>[^<]+)</a></td>\\s*<td class=\"coll-2 seeds\">(?<seeds>\\d+)</td>\\s*<td class=\"coll-3 leeches\">(?<peers>\\d+)</td>\\s*<td class=\"coll-date\">(?<date>[^<]*)</td>\\s*<td class=\"coll-4 size[^\"]*\">(?<size>[^<]+)<.*?<td class=\"coll-5 [^\"]*\"><a href=\"/user/[^\"]*\">(?<uploader>[^<]*)</a>",
+  "detailPattern": "href=\"(?<magnet>magnet:\\?[^\"]+)\"",
+  "note": "برامج وأفلام وألعاب ومسلسلات"
+ },
+ {
+  "id": "bitsearch",
+  "name": "BitSearch",
+  "type": "html",
+  "urls": [
+   "https://bitsearch.to/search?q={q}&sort=seeders",
+   "https://bitsearch.eu/search?q={q}&sort=seeders",
+   "https://solidtorrents.to/search?q={q}&sort=seeders"
+  ],
+  "pattern": "<a href=\"(?<page>/torrent/[0-9a-f]+)\" data-listed-torrent=\"[0-9a-f]+\"[^>]*>\\s*(?<name>[^<]+?)\\s*</a>.*?<span>(?<cat>[^<]*)</span>\\s*</span>\\s*<span class=\"inline-flex items-center space-x-1\">\\s*<i class=\"fas fa-download\"></i>\\s*<span>(?<size>[^<]+)</span>.*?fa-calendar\"></i>\\s*<span>(?<date>[^<]+)</span>.*?data-swarm-field=\"seeders\">(?<seeds>\\d+)<.*?data-swarm-field=\"leechers\">(?<peers>\\d+)<.*?href=\"(?<magnet>magnet:\\?[^\"]+)\""
+ },
+ {
+  "id": "limetorrents",
+  "name": "LimeTorrents",
+  "type": "rss",
+  "urls": [
+   "https://www.limetorrents.fun/searchrss/{q}/",
+   "https://www.limetorrents.lol/searchrss/{q}/",
+   "https://www.limetorrents.info/searchrss/{q}/"
+  ]
+ },
+ {
+  "id": "torrentdownloads",
+  "name": "TorrentDownloads",
+  "type": "rss",
+  "urls": [
+   "https://www.torrentdownloads.pro/rss.xml?type=search&search={q+}",
+   "https://www.torrentdownloads.me/rss.xml?type=search&search={q+}"
+  ]
+ },
+ {
+  "id": "bt4g",
+  "name": "BT4G",
+  "type": "rss",
+  "urls": [
+   "https://bt4gprx.com/search?q={q}&page=rss",
+   "https://bt4g.org/search?q={q}&page=rss"
+  ],
+  "note": "يبحث بشبكة DHT"
+ },
+ {
+  "id": "rutor",
+  "name": "Rutor",
+  "type": "html",
+  "urls": [
+   "https://rutor.info/search/0/0/100/2/{q}",
+   "https://rutor.is/search/0/0/100/2/{q}"
+  ],
+  "pattern": "<tr class=\"(?:gai|tum)\"><td>[^<]*</td><td colspan\\s*=\\s*\"2\">.*?href=\"magnet:\\?xt=urn:btih:(?<hash>[0-9a-fA-F]{40})[^\"]*\".*?<a href=\"(?<page>/torrent/[^\"]+)\">(?<name>[^<]+)</a></td>\\s*(?:<td align=\"right\">[^<]*<img[^>]*>\\s*</td>\\s*)?<td align=\"right\">(?<size>[^<]+)</td><td align=\"center\"><span class=\"green\"><img[^>]*/>&nbsp;(?<seeds>\\d+)</span>&nbsp;<img[^>]*/><span class=\"red\">&nbsp;(?<peers>\\d+)</span>",
+  "note": "روسي — ألعاب وأفلام وبرامج كثيرة"
+ },
+ {
   "id": "yts",
   "name": "YTS",
   "type": "yts",
   "urls": [
-   "https://yts.mx",
+   "https://movies-api.accel.li",
    "https://yts.lt",
-   "https://yts.am",
-   "https://yts.ag"
+   "https://yts.pw",
+   "https://yts.mx"
   ],
   "note": "أفلام"
  },
@@ -41,8 +107,7 @@
   "name": "Nyaa",
   "type": "rss",
   "urls": [
-   "https://nyaa.si/?page=rss&q={q}&c=0_0&f=0",
-   "https://nyaa.land/?page=rss&q={q}&c=0_0&f=0"
+   "https://nyaa.si/?page=rss&q={q}&c=0_0&f=0"
   ],
   "note": "أنمي"
  },

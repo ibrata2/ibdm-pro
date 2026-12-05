@@ -434,8 +434,17 @@ manager.Dispose();
     {
         try
         {
-            await TorrentSearch.SearchAsync("ubuntu", TorrentSearch.Defaults(), (src, res, err) =>
-                live.Add($"{src.Name}: {(res is null ? "error " + err : res.Count + " results" + (res.Count > 0 ? $" — first: {res[0].Name} ({res[0].Seeds} seeds, {res[0].Kind})" : ""))}"), lcts.Token);
+            var sources = TorrentSearch.Defaults();
+            var firstOf = new System.Collections.Concurrent.ConcurrentDictionary<string, TorrentResult>();
+            foreach (var word in new[] { "ubuntu", "big buck bunny" })
+                await TorrentSearch.SearchAsync(word, sources, (src, res, err) =>
+                {
+                    if (res is { Count: > 0 }) firstOf.TryAdd(src.Id, res[0]);
+                    live.Add($"[{word}] {src.Name}: {(res is null ? "error " + err : res.Count + " results" + (res.Count > 0 ? $" — first: {res[0].Name} | {res[0].Size} bytes | {res[0].Seeds} seeds | {res[0].Kind} | {res[0].Date:yyyy-MM-dd} | {res[0].Link[..Math.Min(70, res[0].Link.Length)]} | {res[0].PageUrl}" : ""))}");
+                }, lcts.Token);
+            if (firstOf.TryGetValue("1337x", out var x))
+                live.Add("1337x magnet from its page: " + (await TorrentSearch.ResolveAsync(x, sources, lcts.Token))?[..60]);
+            else live.Add("1337x magnet from its page: no result to try");
         }
         catch (Exception e) { live.Add("search stopped: " + e.Message); }
     }

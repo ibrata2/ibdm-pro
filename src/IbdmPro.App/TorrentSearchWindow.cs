@@ -127,7 +127,7 @@ public sealed class TorrentSearchWindow : Window
         var page = Ui.Button(L.T("صفحة التورنت"), "", Theme.Button, () => { if (Selected() is { R.PageUrl: { } u }) Ui.Open(u); });
         var copy = Ui.Button(L.T("نسخ الرابط"), "", Theme.Button, () =>
         {
-            if (Selected() is { } r) try { Clipboard.SetText(r.R.Link); } catch (Exception) { }
+            if (Selected() is { } r) try { Clipboard.SetText(r.R.Link.Length > 0 ? r.R.Link : r.R.PageUrl ?? ""); } catch (Exception) { }
         });
         page.Margin = copy.Margin = new Thickness(8, 0, 0, 0);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
@@ -230,7 +230,7 @@ public sealed class TorrentSearchWindow : Window
     private static string Key(TorrentResult r)
     {
         var m = System.Text.RegularExpressions.Regex.Match(r.Link, "btih:([0-9a-zA-Z]{32,40})");
-        return m.Success ? m.Groups[1].Value.ToLowerInvariant() : r.Link;
+        return m.Success ? m.Groups[1].Value.ToLowerInvariant() : r.Link.Length > 0 ? r.Link : r.PageUrl ?? r.Name;
     }
 
     private async void Search()
@@ -303,7 +303,7 @@ public sealed class TorrentSearchWindow : Window
         }
     }
 
-    private void DownloadSelected()
+    private async void DownloadSelected()
     {
         if (Selected() is not { } row) return;
         if (row.Risky && !_warned)
@@ -315,6 +315,15 @@ public sealed class TorrentSearchWindow : Window
             _warned = true;
         }
         var link = row.R.Link;
+        if (link.Length == 0)
+        {
+            // the site's list has no magnet (1337x…): it is on the torrent's own page
+            _status.Text = L.T("جاري جلب رابط التورنت من صفحته…");
+            try { link = await TorrentSearch.ResolveAsync(row.R, _sources) ?? ""; }
+            catch (Exception e) { Log.Write($"resolve {row.R.PageUrl}: {e.Message}"); }
+            if (link.Length == 0) { _status.Text = L.T("تعذّر جلب رابط التورنت — جرّب نتيجة ثانية"); return; }
+            _status.Text = "";
+        }
         TorrentWindow.Open(new CaptureRequest
         {
             Kind = "torrent", Url = link, PageUrl = row.R.PageUrl,

@@ -7,7 +7,7 @@ namespace IbdmPro.Core;
 
 /// <summary>One torrent found by the search.</summary>
 public sealed record TorrentResult(string Name, long Size, int Seeds, int Peers, DateTime? Date, string Kind, string Link,
-    string Source, string? PageUrl = null, string? Uploader = null, bool Trusted = false);
+    string Source, string? PageUrl = null, string? Uploader = null, bool Trusted = false, string? SourceId = null);
 
 /// <summary>A site the torrent search asks. <see cref="Urls"/> are its addresses (mirrors), tried in order;
 /// {q} in an address is the searched text. Types: archive, apibay, yts, knaben, torrentscsv, rss (RSS/Torznab,
@@ -23,6 +23,11 @@ public sealed class TorrentSource
     /// <summary>The address that answered last time.</summary>
     public string? ActiveUrl { get; set; }
     public string? Note { get; set; }
+    /// <summary>"html" sources: a regular expression run over the search page; each match is one torrent. Named
+    /// groups: name, magnet, hash, link (.torrent), page, size, seeds, peers, date, cat, uploader.</summary>
+    public string? Pattern { get; set; }
+    /// <summary>"html" sources whose list has no magnet (1337x…): found on the torrent's own page when it is downloaded.</summary>
+    public string? DetailPattern { get; set; }
 
     public IEnumerable<string> Order() => ActiveUrl is { } a && Urls.Contains(a) ? Urls.Where(u => u != a).Prepend(a) : Urls;
 }
@@ -62,7 +67,21 @@ public static class TorrentSearch
     [
         new() { Id = "knaben", Name = "Knaben", Type = "knaben", BuiltIn = true, Urls = ["https://api.knaben.org/v1"], Note = L.T("يجمع نتائج عدة مواقع تورنت") },
         new() { Id = "tpb", Name = "The Pirate Bay", Type = "apibay", BuiltIn = true, Urls = ["https://apibay.org"] },
-        new() { Id = "yts", Name = "YTS", Type = "yts", BuiltIn = true, Urls = ["https://yts.mx", "https://yts.lt"], Note = L.T("أفلام") },
+        new() { Id = "1337x", Name = "1337x", Type = "html", BuiltIn = true, Urls = ["https://1337x.la/sort-search/{q}/seeders/desc/1/", "https://1337x.to/sort-search/{q}/seeders/desc/1/", "https://1337x.st/sort-search/{q}/seeders/desc/1/", "https://x1337x.ws/sort-search/{q}/seeders/desc/1/", "https://1337xx.to/sort-search/{q}/seeders/desc/1/"], Note = L.T("برامج وأفلام وألعاب ومسلسلات"), Pattern = """
+<a href="/sub/(?<cat>[a-z]+)/[^"]*" class="icon">.*?<a href="(?<page>/torrent/\d+/[^"]+)">(?<name>[^<]+)</a></td>\s*<td class="coll-2 seeds">(?<seeds>\d+)</td>\s*<td class="coll-3 leeches">(?<peers>\d+)</td>\s*<td class="coll-date">(?<date>[^<]*)</td>\s*<td class="coll-4 size[^"]*">(?<size>[^<]+)<.*?<td class="coll-5 [^"]*"><a href="/user/[^"]*">(?<uploader>[^<]*)</a>
+""", DetailPattern = """
+href="(?<magnet>magnet:\?[^"]+)"
+""" },
+        new() { Id = "bitsearch", Name = "BitSearch", Type = "html", BuiltIn = true, Urls = ["https://bitsearch.to/search?q={q}&sort=seeders", "https://bitsearch.eu/search?q={q}&sort=seeders", "https://solidtorrents.to/search?q={q}&sort=seeders"], Pattern = """
+<a href="(?<page>/torrent/[0-9a-f]+)" data-listed-torrent="[0-9a-f]+"[^>]*>\s*(?<name>[^<]+?)\s*</a>.*?<span>(?<cat>[^<]*)</span>\s*</span>\s*<span class="inline-flex items-center space-x-1">\s*<i class="fas fa-download"></i>\s*<span>(?<size>[^<]+)</span>.*?fa-calendar"></i>\s*<span>(?<date>[^<]+)</span>.*?data-swarm-field="seeders">(?<seeds>\d+)<.*?data-swarm-field="leechers">(?<peers>\d+)<.*?href="(?<magnet>magnet:\?[^"]+)"
+""" },
+        new() { Id = "limetorrents", Name = "LimeTorrents", Type = "rss", BuiltIn = true, Urls = ["https://www.limetorrents.fun/searchrss/{q}/", "https://www.limetorrents.lol/searchrss/{q}/", "https://www.limetorrents.info/searchrss/{q}/"] },
+        new() { Id = "torrentdownloads", Name = "TorrentDownloads", Type = "rss", BuiltIn = true, Urls = ["https://www.torrentdownloads.pro/rss.xml?type=search&search={q+}", "https://www.torrentdownloads.me/rss.xml?type=search&search={q+}"] },
+        new() { Id = "bt4g", Name = "BT4G", Type = "rss", BuiltIn = true, Urls = ["https://bt4gprx.com/search?q={q}&page=rss", "https://bt4g.org/search?q={q}&page=rss"], Note = L.T("يبحث بشبكة DHT") },
+        new() { Id = "rutor", Name = "Rutor", Type = "html", BuiltIn = true, Urls = ["https://rutor.info/search/0/0/100/2/{q}", "https://rutor.is/search/0/0/100/2/{q}"], Note = L.T("روسي — ألعاب وأفلام وبرامج كثيرة"), Pattern = """
+<tr class="(?:gai|tum)"><td>[^<]*</td><td colspan\s*=\s*"2">.*?href="magnet:\?xt=urn:btih:(?<hash>[0-9a-fA-F]{40})[^"]*".*?<a href="(?<page>/torrent/[^"]+)">(?<name>[^<]+)</a></td>\s*(?:<td align="right">[^<]*<img[^>]*>\s*</td>\s*)?<td align="right">(?<size>[^<]+)</td><td align="center"><span class="green"><img[^>]*/>&nbsp;(?<seeds>\d+)</span>&nbsp;<img[^>]*/><span class="red">&nbsp;(?<peers>\d+)</span>
+""" },
+        new() { Id = "yts", Name = "YTS", Type = "yts", BuiltIn = true, Urls = ["https://movies-api.accel.li", "https://yts.lt", "https://yts.pw", "https://yts.mx"], Note = L.T("أفلام") },
         new() { Id = "torrentscsv", Name = "Torrents-CSV", Type = "torrentscsv", BuiltIn = true, Urls = ["https://torrents-csv.com"] },
         new() { Id = "nyaa", Name = "Nyaa", Type = "rss", BuiltIn = true, Urls = ["https://nyaa.si/?page=rss&q={q}&c=0_0&f=0"], Note = L.T("أنمي") },
         new() { Id = "archive", Name = "Internet Archive", Type = "archive", BuiltIn = true, Urls = ["https://archive.org"] },
@@ -73,11 +92,19 @@ public static class TorrentSearch
         try
         {
             if (File.Exists(SourcesPath) && JsonSerializer.Deserialize<List<TorrentSource>>(File.ReadAllText(SourcesPath), Json.Options) is { Count: > 0 } list)
+            {
+                // sources that came with a newer version of the app, and new addresses/patterns of the built-in ones
+                var defaults = Defaults();
+                Merge(list, defaults);
+                list.Sort((a, b) => Index(defaults, a.Id).CompareTo(Index(defaults, b.Id)));
                 return list;
+            }
         }
         catch (Exception e) { Log.Write($"torrent sources: {e.Message}"); }
         return Defaults();
     }
+
+    private static int Index(List<TorrentSource> defaults, string id) => defaults.FindIndex(d => d.Id == id) is >= 0 and var i ? i : int.MaxValue;
 
     public static void SaveSources(List<TorrentSource> list)
     {
@@ -120,7 +147,14 @@ public static class TorrentSearch
             var mine = list.FirstOrDefault(s => s.Id == o.Id);
             if (mine is null) { o.BuiltIn = true; list.Add(o); added++; continue; }
             foreach (var u in o.Urls.Where(u => !mine.Urls.Contains(u))) mine.Urls.Add(u);
-            if (mine.BuiltIn) { mine.Type = o.Type; mine.Name = o.Name; mine.Note = o.Note ?? mine.Note; }
+            if (mine.BuiltIn)
+            {
+                mine.Type = o.Type;
+                mine.Name = o.Name;
+                mine.Note = o.Note ?? mine.Note;
+                mine.Pattern = o.Pattern ?? mine.Pattern;
+                mine.DetailPattern = o.DetailPattern ?? mine.DetailPattern;
+            }
         }
         return added;
     }
@@ -175,6 +209,20 @@ public static class TorrentSearch
 
     private static async Task<List<TorrentResult>> AskAsync(TorrentSource s, string url, string q, CancellationToken ct)
     {
+        var results = await AskRawAsync(s, url, q, ct);
+        return results.Select(r => r with { SourceId = s.Id }).ToList();
+    }
+
+    /// <summary>The address with the searched text in it: {q} (as in a link), {q+} (spaces as +), {q-} (spaces as -).</summary>
+    public static string Expand(string url, string q) =>
+        url.Replace("{q}", Uri.EscapeDataString(q))
+           .Replace("{q+}", string.Join("+", q.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString)))
+           .Replace("{q-}", string.Join("-", q.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString)));
+
+    private static string Origin(string url) => Uri.TryCreate(url.Replace("{", "").Replace("}", ""), UriKind.Absolute, out var u) ? u.GetLeftPart(UriPartial.Authority) : "";
+
+    private static async Task<List<TorrentResult>> AskRawAsync(TorrentSource s, string url, string q, CancellationToken ct)
+    {
         var e = Uri.EscapeDataString(q);
         string Base() => url.TrimEnd('/');
         switch (s.Type)
@@ -205,8 +253,10 @@ public static class TorrentSearch
                 resp.EnsureSuccessStatusCode();
                 return ParseKnaben(await resp.Content.ReadAsStringAsync(ct), s.Name);
             }
+            case "html":
+                return ParseHtml(await Unblock.GetStringAsync(Expand(url, q), ct), s.Pattern ?? "", s.Name, Origin(url));
             default: // rss / torznab
-                return ParseRss(await Unblock.GetStringAsync(url.Replace("{q}", e), ct), s.Name);
+                return ParseRss(await Unblock.GetStringAsync(Expand(url, q), ct), s.Name, Origin(url));
         }
     }
 
@@ -355,32 +405,95 @@ public static class TorrentSearch
 
     /// <summary>RSS of torrent sites and Torznab (Jackett/Prowlarr): title, link or enclosure, seeders and size from
     /// the site's own fields or torznab:attr.</summary>
-    public static List<TorrentResult> ParseRss(string xml, string source)
+    public static List<TorrentResult> ParseRss(string xml, string source, string origin = "")
     {
         var doc = XDocument.Parse(xml);
         var list = new List<TorrentResult>();
         foreach (var item in doc.Descendants().Where(e => e.Name.LocalName == "item"))
         {
-            string? Field(string n) => item.Elements().FirstOrDefault(e => e.Name.LocalName.Equals(n, StringComparison.OrdinalIgnoreCase))?.Value;
+            string? Field(string n) => item.Elements().FirstOrDefault(e => e.Name.LocalName.Equals(n, StringComparison.OrdinalIgnoreCase))?.Value?.Trim();
             string? Attr(string n) => item.Elements().FirstOrDefault(e => e.Name.LocalName == "attr" && (string?)e.Attribute("name") == n)?.Attribute("value")?.Value;
-            var title = Field("title")?.Trim() ?? "";
-            var enclosure = item.Elements().FirstOrDefault(e => e.Name.LocalName == "enclosure");
-            var hash = Field("infoHash") ?? Attr("infohash");
-            var magnet = Attr("magneturl");
-            var link = magnet ?? (string?)enclosure?.Attribute("url") ?? Field("link") ?? "";
-            if (!link.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase) && !link.StartsWith("http", StringComparison.OrdinalIgnoreCase) && hash is { Length: >= 32 })
-                link = Magnet(hash, title);
+            var title = System.Net.WebUtility.HtmlDecode(Field("title") ?? "");
+            var category = Field("category");
+            if (IsAdult(category)) continue;
+            var enclosure = (string?)item.Elements().FirstOrDefault(e => e.Name.LocalName == "enclosure")?.Attribute("url");
+            var description = Field("description") ?? "";
+            var rawLink = Field("link") ?? "";
+            var hash = Field("infoHash") ?? Field("info_hash") ?? Attr("infohash")
+                ?? (enclosure is not null && Regex.Match(enclosure, @"\b([0-9a-fA-F]{40})\b") is { Success: true } hm ? hm.Groups[1].Value : null);
+            var magnet = Attr("magneturl") ?? (rawLink.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase) ? rawLink : null)
+                ?? (Regex.Match(description, "magnet:\\?[^\"'<\\s]+") is { Success: true } dm ? System.Net.WebUtility.HtmlDecode(dm.Value) : null);
+            string Abs(string u) => u.StartsWith('/') && origin.Length > 0 ? origin + u : u;
+            var link = magnet ?? (hash is { Length: >= 32 } ? Magnet(hash, title) : null) ?? enclosure
+                ?? (rawLink.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase) || rawLink.Contains("/download", StringComparison.OrdinalIgnoreCase) ? Abs(rawLink) : null) ?? "";
             if (title.Length == 0 || link.Length == 0) continue;
-            long size = long.TryParse(Attr("size") ?? Field("size") ?? (string?)enclosure?.Attribute("length"), out var n) ? n : ParseSize(Field("size"));
-            int Int(string? s) => int.TryParse(s, out var v) ? v : -1;
+            var sizeText = Attr("size") ?? Field("size") ?? (string?)item.Elements().FirstOrDefault(e => e.Name.LocalName == "enclosure")?.Attribute("length");
+            long size = long.TryParse(sizeText, out var n) ? n : ParseSize(sizeText) is > 0 and var ps ? ps : ParseSize(Regex.Replace(description, "<[^>]+>", " "));
+            int Int(string? v) => int.TryParse(v, out var x) ? x : -1;
             var seeds = Int(Field("seeders") ?? Attr("seeders"));
             var peers = Int(Field("leechers") ?? Attr("peers"));
+            if (seeds < 0 && Regex.Match(description, @"Seed(?:s|ers)?:?\s*(\d+)", RegexOptions.IgnoreCase) is { Success: true } sm) seeds = int.Parse(sm.Groups[1].Value);
+            if (peers < 0 && Regex.Match(description, @"Leech(?:s|ers)?:?\s*(\d+)", RegexOptions.IgnoreCase) is { Success: true } lm) peers = int.Parse(lm.Groups[1].Value);
             var trusted = Field("trusted") is "Yes";
-            list.Add(new TorrentResult(title, size, seeds, peers, Date(Field("pubDate") ?? ""), Classify(title, CategoryWord(Field("category"))),
-                link, source, Field("guid") is { } g && g.StartsWith("http") ? g : Field("comments"), null, trusted));
+            var page = Field("comments") ?? (Field("guid") is { } g && g.StartsWith("http") && !g.Contains("/download") ? g : null)
+                       ?? (rawLink.Length > 0 && !rawLink.StartsWith("magnet:") && Abs(rawLink) != link ? Abs(rawLink) : null);
+            list.Add(new TorrentResult(title, size, seeds, peers, Date(Field("pubDate") ?? ""), Classify(title, CategoryWord(category)),
+                link, source, page, null, trusted));
         }
         return list;
     }
+
+    /// <summary>Search pages of sites without RSS or an API: <paramref name="pattern"/> finds each torrent (see
+    /// <see cref="TorrentSource.Pattern"/>). Patterns live in the online sources list, so a site that changes its
+    /// page is fixed there, without a new version of the app.</summary>
+    public static List<TorrentResult> ParseHtml(string html, string pattern, string source, string origin)
+    {
+        var list = new List<TorrentResult>();
+        if (pattern.Length == 0) return list;
+        var re = new Regex(pattern, RegexOptions.Singleline | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(5));
+        string Clean(string v) => System.Net.WebUtility.HtmlDecode(Regex.Replace(v, "<[^>]+>", "")).Trim();
+        string Abs(string u) => u.StartsWith("//") ? "https:" + u : u.StartsWith('/') ? origin + u : u;
+        foreach (Match m in re.Matches(html))
+        {
+            string G(string n) => m.Groups[n] is { Success: true } g ? g.Value : "";
+            var name = Clean(G("name"));
+            if (name.Length == 0 || IsAdult(G("cat"))) continue;
+            var hash = G("hash");
+            var magnet = System.Net.WebUtility.HtmlDecode(G("magnet"));
+            if (hash.Length == 0 && Regex.Match(magnet, "btih:([0-9a-zA-Z]{32,40})") is { Success: true } bm) hash = bm.Groups[1].Value;
+            // a magnet made again with the real name and good trackers (some sites put only their own name/tracker)
+            var link = hash.Length >= 32 ? Magnet(hash, name) : magnet.Length > 0 ? magnet : G("link") is { Length: > 0 } l ? Abs(System.Net.WebUtility.HtmlDecode(l)) : "";
+            var page = G("page") is { Length: > 0 } p ? Abs(System.Net.WebUtility.HtmlDecode(p)) : null;
+            if (link.Length == 0 && page is null) continue;
+            int Int(string v) => int.TryParse(Clean(v).Replace(",", ""), out var x) ? x : -1;
+            var sizeText = Clean(G("size"));
+            var size = long.TryParse(sizeText, out var n) ? n : ParseSize(sizeText);
+            list.Add(new TorrentResult(name, size, Int(G("seeds")), Int(G("peers")), Date(Clean(G("date"))), Classify(name, CategoryWord(Clean(G("cat")))),
+                link, source, page, Clean(G("uploader")) is { Length: > 0 } u ? u : null));
+        }
+        return list;
+    }
+
+    /// <summary>For results without a magnet in the list (1337x…): opens the torrent's page and takes it from there.</summary>
+    public static async Task<string?> ResolveAsync(TorrentResult r, IEnumerable<TorrentSource> sources, CancellationToken ct = default)
+    {
+        if (r.Link.Length > 0) return r.Link;
+        if (r.PageUrl is null) return null;
+        var s = sources.FirstOrDefault(x => x.Id == r.SourceId);
+        var html = await Unblock.GetStringAsync(r.PageUrl, ct);
+        var re = new Regex(s?.DetailPattern ?? "href=\"(?<magnet>magnet:\\?[^\"]+)\"", RegexOptions.Singleline | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(5));
+        var m = re.Match(html);
+        if (!m.Success) return null;
+        var magnet = System.Net.WebUtility.HtmlDecode(m.Groups["magnet"].Value);
+        var hash = m.Groups["hash"] is { Success: true } h ? h.Value : Regex.Match(magnet, "btih:([0-9a-zA-Z]{32,40})") is { Success: true } bm ? bm.Groups[1].Value : "";
+        if (hash.Length >= 32) return Magnet(hash, r.Name);
+        if (magnet.Length > 0) return magnet;
+        return m.Groups["link"] is { Success: true } l && l.Value.Length > 0 ? (l.Value.StartsWith('/') ? Origin(r.PageUrl) + l.Value : l.Value) : null;
+    }
+
+    private static bool IsAdult(string? category) =>
+        category is { Length: > 0 } c && (c.Contains("xxx", StringComparison.OrdinalIgnoreCase) || c.Contains("adult", StringComparison.OrdinalIgnoreCase)
+                                          || c.Contains("porn", StringComparison.OrdinalIgnoreCase) || c.Contains("hentai", StringComparison.OrdinalIgnoreCase));
 
     private static string? CategoryWord(string? c)
     {
