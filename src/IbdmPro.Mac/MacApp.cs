@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Headless;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
@@ -142,7 +143,7 @@ public sealed class MacApp : Application
         catch (Exception e) { Log.Write($"tray: {e.Message}"); }
 
         // magnet links and .torrent files opened from Safari, Finder or any app while running (or to start it)
-        if (this.TryGetFeature<IActivatableLifetime>() is { } act)
+        if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime act)
         {
             act.Activated += (_, e) =>
             {
