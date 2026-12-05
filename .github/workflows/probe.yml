@@ -14,41 +14,12 @@ jobs:
           mkdir out; cd out
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
           f() { curl -sSL -m 25 -A "$UA" -H "Accept-Language: en-US,en;q=0.9" -o "$1" -w "$1 %{http_code} %{size_download} %{url_effective}\n" "$2" >> status.txt 2>>status.txt || echo "$1 FAIL" >> status.txt; }
-          f bitsearch.html "https://bitsearch.to/search?q=ubuntu&sort=seeders"
-          f solid.html "https://solidtorrents.to/search?q=ubuntu&sort=seeders"
-          f tgx.html "https://torrentgalaxy.to/torrents.php?search=ubuntu&sort=seeders&order=desc"
-          f tgx2.html "https://torrentgalaxy.one/torrents.php?search=ubuntu&sort=seeders&order=desc"
-          f magnetdl.html "https://www.magnetdl.com/u/ubuntu/se/desc/"
-          f lime.xml "https://www.limetorrents.lol/searchrss/ubuntu/"
-          f lime.html "https://www.limetorrents.lol/search/all/ubuntu/seeds/1/"
-          f tdl.xml "https://www.torrentdownloads.pro/rss.xml?type=search&search=ubuntu"
-          f bt4g.xml "https://bt4gprx.com/search?q=ubuntu&page=rss"
-          f bt4g2.xml "https://bt4g.org/search?q=ubuntu&page=rss"
-          f tosho.json "https://feed.animetosho.org/json?q=ubuntu"
-          f tokyo.xml "https://www.tokyotosho.info/rss.php?terms=naruto"
-          f rutor.html "https://rutor.info/search/0/0/100/2/ubuntu"
-          f btdig.html "https://btdig.com/search?q=ubuntu"
-          f uindex.html "https://uindex.org/search.php?search=ubuntu&c=0&sort=seeders&order=DESC"
-          f kat.html "https://kickasstorrents.to/usearch/ubuntu/"
-          f therarbg.html "https://therarbg.to/get-posts/keywords:ubuntu/"
-          f x1337.html "https://1337x.to/sort-search/ubuntu/seeders/desc/1/"
-          f idope.html "https://idope.se/torrent-list/ubuntu/"
-          f torlock.html "https://www.torlock.com/all/torrents/ubuntu.html?sort=seeds"
-          f glodls.html "https://glodls.to/search_results.php?search=ubuntu&sort=seeders&order=desc"
-          f tpbparty.html "https://tpb.party/search/ubuntu/1/7/0"
-          f eztv.html "https://eztvx.to/search/ubuntu"
-          f nyaa_land.xml "https://nyaa.land/?page=rss&q=ubuntu"
-          f linuxtracker.xml "https://linuxtracker.org/rss_torrents.php?search=ubuntu"
-          f torrentz.html "https://torrentz2.nz/search?q=ubuntu"
-          f yts.json "https://yts.mx/api/v2/list_movies.json?query_term=matrix&limit=3"
-          f ext.html "https://ext.to/search/?q=ubuntu"
-          f tproject.html "https://torrentproject2.net/?t=ubuntu"
-          f x1337tw.html "https://www.1337x.tw/sort-search/ubuntu/seeders/desc/1/"
-          f x1337tw_search.html "https://www.1337x.tw/search/ubuntu/1/"
-          f x1337tw_home.html "https://www.1337x.tw/"
-          f knaben_html.html "https://knaben.org/search/ubuntu/0/1/seeders"
+          for d in 1337x.la 1337x.st x1337x.ws 1337xx.to 1337x.so 1337x.to 1337x.gd 1337xto.to; do f "x_$d.html" "https://$d/sort-search/ubuntu/seeders/desc/1/"; done
+          for d in yts.lt yts.am yts.ag yts.rs yts.bz yts.hn yts.do; do f "yts_$d.json" "https://$d/api/v2/list_movies.json?query_term=matrix&limit=2"; done
+          for d in torrentgalaxy.info tgx.rs torrentgalaxy.mx torrentgalaxy.hair; do f "tgx_$d.html" "https://$d/torrents.php?search=ubuntu&sort=seeders&order=desc"; done
+          f tdl_game.xml "https://www.torrentdownloads.pro/rss.xml?type=search&search=gta"
           cat status.txt
-          D=$(grep -o 'href="/torrent/[^"]*"' x1337tw.html | head -1 | cut -d'"' -f2); [ -n "$D" ] && f x1337tw_detail.html "https://www.1337x.tw$D" || true
+          for x in x_*.html; do D=$(grep -o 'href="/torrent/[^"]*"' $x | head -1 | cut -d'"' -f2); if [ -n "$D" ]; then h=${x#x_}; h=${h%.html}; f "detail_$h.html" "https://$h$D"; break; fi; done
           cd ..
           git config user.name ci; git config user.email ci@example.com
           rm -rf probe-out; mv out probe-out
