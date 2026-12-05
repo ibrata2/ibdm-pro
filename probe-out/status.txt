@@ -1,47 +1,32 @@
-bitsearch.html 200 210599 https://bitsearch.eu/search?q=ubuntu&sort=seeders
-solid.html 200 210599 https://bitsearch.eu/search?q=ubuntu&sort=seeders
-curl: (6) Could not resolve host: torrentgalaxy.to
-tgx.html 000 0 https://torrentgalaxy.to/torrents.php?search=ubuntu&sort=seeders&order=desc
-tgx.html FAIL
-curl: (6) Could not resolve host: torrentgalaxy.one
-tgx2.html 000 0 https://torrentgalaxy.one/torrents.php?search=ubuntu&sort=seeders&order=desc
-tgx2.html FAIL
-magnetdl.html 522 16 https://www.magnetdl.com/u/ubuntu/se/desc/
-lime.xml 200 28337 https://www.limetorrents.fun/searchrss/ubuntu/
-lime.html 200 37321 https://www.limetorrents.fun/search/all/ubuntu/seeds/1/
-tdl.xml 200 26595 https://www.torrentdownloads.pro/rss.xml?type=search&search=ubuntu
-bt4g.xml 200 24881 https://bt4gprx.com/search?q=ubuntu&page=rss
-bt4g2.xml 200 24881 https://bt4gprx.com/search?q=ubuntu&page=rss
-curl: (6) Could not resolve host: feed.animetosho.org
-tosho.json 000 0 https://feed.animetosho.org/json?q=ubuntu
-tosho.json FAIL
-tokyo.xml 200 125117 https://www.tokyotosho.info/rss.php?terms=naruto
-rutor.html 200 86788 https://rutor.info/search/0/0/100/2/ubuntu
-btdig.html 200 59183 https://btdig.com/search?q=ubuntu
-uindex.html 403 5416 https://uindex.org/search.php?search=ubuntu&c=0&sort=seeders&order=DESC
-curl: (28) Operation timed out after 25002 milliseconds with 0 bytes received
-kat.html 000 0 https://kickasstorrents.to/usearch/ubuntu/
-kat.html FAIL
-therarbg.html 200 103512 https://therarbg.to/get-posts/keywords:ubuntu/
-x1337.html 403 5252 https://1337x.to/sort-search/ubuntu/seeders/desc/1/
-idope.html 403 4545 https://idope.se/torrent-list/ubuntu/
-torlock.html 403 5437 https://www.torlock.com/all/torrents/ubuntu.html?sort=seeds
-glodls.html 200 27600 http://ww19.glodls.to/
-tpbparty.html 200 69793 https://tpb.party/search/ubuntu/1/7/0
-eztv.html 403 5213 https://eztvx.to/search/ubuntu
-nyaa_land.xml 403 5254 https://nyaa.land/?page=rss&q=ubuntu
-linuxtracker.xml 500 0 https://linuxtracker.org/rss_torrents.php?search=ubuntu
-curl: (6) Could not resolve host: torrentz2.nz
-torrentz.html 000 0 https://torrentz2.nz/search?q=ubuntu
-torrentz.html FAIL
-curl: (6) Could not resolve host: yts.mx
-yts.json 000 0 https://yts.mx/api/v2/list_movies.json?query_term=matrix&limit=3
-yts.json FAIL
-ext.html 403 5103 https://ext.to/search/?q=ubuntu
-curl: (6) Could not resolve host: torrentproject2.net
-tproject.html 000 0 https://torrentproject2.net/?t=ubuntu
-tproject.html FAIL
-x1337tw.html 404 258 https://www.1337x.tw/sort-search/ubuntu/seeders/desc/1/
-x1337tw_search.html 404 258 https://www.1337x.tw/search/ubuntu/1/
-x1337tw_home.html 200 8933 https://www.1337x.tw/
-knaben_html.html 200 349436 https://knaben.org/search/ubuntu/0/1/seeders
+x_1337x.la.html 200 22698 https://1337x.la/sort-search/ubuntu/seeders/desc/1/
+x_1337x.st.html 403 5177 https://1337x.st/sort-search/ubuntu/seeders/desc/1/
+x_x1337x.ws.html 403 5183 https://x1337x.ws/sort-search/ubuntu/seeders/desc/1/
+x_1337xx.to.html 403 5263 https://1337xx.to/sort-search/ubuntu/seeders/desc/1/
+curl: (60) SSL certificate OpenSSL verify result: unable to get local issuer certificate (20)
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the webpage mentioned above.
+x_1337x.so.html 000 0 https://1337x.so/sort-search/ubuntu/seeders/desc/1/
+x_1337x.so.html FAIL
+x_1337x.to.html 403 5238 https://1337x.to/sort-search/ubuntu/seeders/desc/1/
+curl: (6) Could not resolve host: 1337x.gd
+x_1337x.gd.html 000 0 https://1337x.gd/sort-search/ubuntu/seeders/desc/1/
+x_1337x.gd.html FAIL
+x_1337xto.to.html 404 256 https://1337xto.to/sort-search/ubuntu/seeders/desc/1/
+yts_yts.lt.json 200 6362 https://yts.pw/api/v2/list_movies.json?query_term=matrix&limit=2
+yts_yts.am.json 200 6362 https://yts.pw/api/v2/list_movies.json?query_term=matrix&limit=2
+yts_yts.ag.json 200 6362 https://yts.pw/api/v2/list_movies.json?query_term=matrix&limit=2
+yts_yts.rs.json 200 4014 https://yts.rs/api/v2/list_movies.json?query_term=matrix&limit=2
+yts_yts.bz.json 200 6362 https://yts.pw/api/v2/list_movies.json?query_term=matrix&limit=2
+yts_yts.hn.json 200 4014 https://yts.hn/api/v2/list_movies.json?query_term=matrix&limit=2
+yts_yts.do.json 200 13723 https://yts.do/api/v2/list_movies.json?query_term=matrix&limit=2
+tgx_torrentgalaxy.info.html 410 545 https://torrentgalaxy.info/torrents.php?search=ubuntu&sort=seeders&order=desc
+curl: (28) Connection timed out after 25002 milliseconds
+tgx_tgx.rs.html 000 0 https://tgx.rs/torrents.php?search=ubuntu&sort=seeders&order=desc
+tgx_tgx.rs.html FAIL
+tgx_torrentgalaxy.mx.html 521 16 https://torrentgalaxy.mx/torrents.php?search=ubuntu&sort=seeders&order=desc
+tgx_torrentgalaxy.hair.html 200 19230 https://torrentkong.cc/
+tdl_game.xml 200 24987 https://www.torrentdownloads.pro/rss.xml?type=search&search=gta
+detail_1337x.la.html 200 21320 https://1337x.la/torrent/2099267/Ubuntu-MATE-16-04-2-MATE-armhf-img-xz-Uzerus/
