@@ -477,9 +477,8 @@ jobs:
             cp -R build/ext/extension build/ext/extension-firefox "$app/Contents/Resources/"
             cp -R "build/IBRA Download Manager Extension.app" "$app/Contents/Resources/"
             # ad-hoc signature (no Apple account): every program and library inside first, then the app
-            find "$app/Contents/MacOS" -type f | while read -r f; do
-              if file "$f" | grep -q Mach-O; then codesign -f -s - "$f"; fi
-            done
+            # (every file next to the program, .dll files too, or codesign calls the bundle unsigned)
+            find "$app/Contents/MacOS" -type f ! -name IBRADownloadManager | while read -r f; do codesign -f -s - "$f" 2>/dev/null; done
             for f in "$app"/Contents/Resources/tools/*; do codesign -v "$f" 2>/dev/null || codesign -f -s - "$f"; done
             codesign -f -s - "$app"
             codesign -v --verbose=2 "$app"
