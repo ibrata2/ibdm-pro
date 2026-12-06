@@ -620,7 +620,7 @@ The glass styles use the Mac’s real glass: what is behind the window shows blu
 Show the “Download complete” window after each download (open, open folder, drag the file to the desktop)
 Drag the file to the desktop or any folder
 Drag me
-Drag the file icon to the desktop or any folder: on the same drive it is moved, on another drive it is copied (Ctrl to copy, Shift to move).
+Drag the file icon to the desktop or any folder: on the same drive it is moved, on another drive it is copied. Hold Ctrl to always copy, Shift to move.
 Open with…
 To desktop
 To folder…
@@ -634,4 +634,4 @@ Copy to desktop
 ✓ File copied to:
 Could not move the file
 Could not copy the file
-Drag the file icon to the desktop or any folder: on the same disk it is moved, on another disk it is copied (⌥ Option to copy, ⌘ Command to move).
+Drag the file icon to the desktop or any folder: on the same disk it is moved, on another disk it is copied. Hold Option ⌥ to always copy, Command ⌘ to move.

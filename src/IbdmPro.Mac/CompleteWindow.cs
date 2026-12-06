@@ -73,17 +73,17 @@ public sealed class CompleteWindow : Window
         _name.TextTrimming = TextTrimming.CharacterEllipsis;
         info.Children.Add(_name);
         _size.Margin = new Thickness(0, 4, 0, 0);
-        _size.HorizontalAlignment = HorizontalAlignment.Right;
+        _size.HorizontalAlignment = HorizontalAlignment.Left;
         info.Children.Add(_size);
         _where.TextTrimming = TextTrimming.CharacterEllipsis;
-        _where.HorizontalAlignment = HorizontalAlignment.Right;
+        _where.HorizontalAlignment = HorizontalAlignment.Left;
         _where.Margin = new Thickness(0, 2, 0, 0);
         info.Children.Add(_where);
         head.Children.Add(info);
         root.Children.Add(Look.CardBox(head, 14));
         FileDrag.Attach(_tile, () => [_item], () => Fill(_item));
 
-        _note.Text = L.T("اسحب أيقونة الملف إلى سطح المكتب أو أي مجلد: على نفس القرص يُنقل، وعلى قرص ثاني يُنسخ (⌥ Option للنسخ، ⌘ Command للنقل).");
+        _note.Text = L.T("اسحب أيقونة الملف إلى سطح المكتب أو أي مجلد: على نفس القرص يُنقل، وعلى قرص ثاني يُنسخ. للنسخ دائماً اضغط Option ⌥، وللنقل اضغط Command ⌘.");
         _note.Margin = new Thickness(0, 10, 0, 0);
         root.Children.Add(_note);
 

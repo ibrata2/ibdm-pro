@@ -87,7 +87,7 @@ public sealed class CompleteWindow : Window
         root.Children.Add(Ui.Card(head, new Thickness(14, 12, 14, 12)));
         FileDrag.Attach(_tile, () => [_item], () => Fill(_item));
 
-        _note.Text = L.T("اسحب أيقونة الملف إلى سطح المكتب أو أي مجلد: على نفس القرص يُنقل، وعلى قرص ثاني يُنسخ (Ctrl للنسخ، Shift للنقل).");
+        _note.Text = L.T("اسحب أيقونة الملف إلى سطح المكتب أو أي مجلد: على نفس القرص يُنقل، وعلى قرص ثاني يُنسخ. للنسخ دائماً اضغط Ctrl، وللنقل اضغط Shift.");
         _note.Margin = new Thickness(0, 10, 0, 0);
         root.Children.Add(_note);
 
