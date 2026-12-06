@@ -84,6 +84,9 @@ public static class Look
     /// <summary>Icons (Material Design shapes) drawn as paths, so they look the same on every Mac.</summary>
     public static class Icons
     {
+        public const string Desktop = "M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z";
+        public const string FolderMove = "M14,18V15H10V11H14V8L19,13M20,6H12L10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6Z";
+        public const string CheckCircle = "M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M11,16.5L18,9.5L16.59,8.09L11,13.67L7.91,10.59L6.5,12L11,16.5Z";
         public const string Plus = "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z";
         public const string Play = "M8,5.14V19.14L19,12.14L8,5.14Z";
         public const string Pause = "M14,19H18V5H14M6,19H10V5H6V19Z";

@@ -151,7 +151,9 @@ public sealed class IbdmApp : Application
         Manager.Limiter.BytesPerSecond = settings.SpeedLimitKBps * 1024L;
         Manager.ItemCompleted += item => Dispatcher.BeginInvoke(() =>
         {
-            if (Settings.Current.NotifyOnComplete) Tray?.Notify(L.T("اكتمل التحميل"), item.FileName, item.FullPath);
+            // the progress window (when open) turns into «اكتمل التحميل» by itself
+            if (Settings.Current.ShowCompleteWindow && !ProgressWindow.IsOpenFor(item)) CompleteWindow.Show(item);
+            else if (Settings.Current.NotifyOnComplete) Tray?.Notify(L.T("اكتمل التحميل"), item.FileName, item.FullPath);
         });
         Manager.UserStarted += item => Dispatcher.BeginInvoke(() =>
         {

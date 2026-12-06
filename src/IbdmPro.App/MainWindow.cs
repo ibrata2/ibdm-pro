@@ -166,11 +166,12 @@ public sealed class MainWindow : Window
         AllowDrop = true;
         DragOver += (_, e) =>
         {
+            if (FileDrag.Busy) { e.Effects = DragDropEffects.None; e.Handled = true; return; } // our own file being dragged out
             if (e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Any(Torrents.IsTorrentFile)) { e.Effects = DragDropEffects.Copy; e.Handled = true; }
         };
         Drop += (_, e) =>
         {
-            if (e.Data.GetData(DataFormats.FileDrop) is not string[] f) return;
+            if (FileDrag.Busy || e.Data.GetData(DataFormats.FileDrop) is not string[] f) return;
             foreach (var t in f.Where(Torrents.IsTorrentFile)) TorrentWindow.Open(new CaptureRequest { Kind = "torrent", Url = t });
             e.Handled = true;
         };
@@ -747,6 +748,29 @@ public sealed class MainWindow : Window
             }
         };
         _list.SelectionChanged += (_, _) => UpdateDetail();
+
+        // Finished files can be dragged out to the desktop or any folder (moved on the same drive, copied to another).
+        ListViewItem? pressedSelected = null;
+        FileDrag.Attach(_list, Selected, () => pressedSelected = null, e =>
+        {
+            pressedSelected = null;
+            if (e.OriginalSource is not DependencyObject d) return false;
+            for (var p = d; p is not null && p != _list; p = p is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(p) : LogicalTreeHelper.GetParent(p))
+                if (p is System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.Primitives.ScrollBar or GridViewColumnHeader) return false;
+            if (ItemsControl.ContainerFromElement(_list, d) is not ListViewItem item) return false;
+            // pressing on one of several selected rows keeps them all selected, so all of them can be dragged together
+            if (item.IsSelected && _list.SelectedItems.Count > 1 && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                pressedSelected = item;
+                e.Handled = true;
+            }
+            return true;
+        });
+        _list.PreviewMouseLeftButtonUp += (_, _) =>
+        {
+            if (pressedSelected is { DataContext: Row r }) _list.SelectedItem = r; // a plain click: only that row
+            pressedSelected = null;
+        };
         var menu = new ContextMenu { FlowDirection = FlowDirection.LeftToRight };
         _list.ContextMenu = menu;
         _list.ContextMenuOpening += (_, e) => { if (Selected().Count == 0) e.Handled = true; else FillMenu(menu); };

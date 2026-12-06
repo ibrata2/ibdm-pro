@@ -61,6 +61,8 @@ public sealed class ProgressWindow : Window
     /// <summary>For the build's snapshots.</summary>
     public static Window Preview(DownloadItem item, DownloadManager manager) => new ProgressWindow(item, manager);
 
+    public static bool IsOpenFor(DownloadItem item) => OpenWindows.ContainsKey(item.Id);
+
     public static void CloseFor(DownloadItem item)
     {
         if (OpenWindows.TryGetValue(item.Id, out var w)) w.Close();
@@ -290,6 +292,12 @@ public sealed class ProgressWindow : Window
         if (_openFile.IsChecked == true) OpenFileNow();
         if (_openFolder.IsChecked == true) Ui.ShowInFolder(_item.FullPath);
         if (_autoClose.IsChecked == true) { Close(); return; }
+        if (Settings.Current.ShowCompleteWindow && _openFile.IsChecked != true)
+        {
+            Close();
+            CompleteWindow.Show(_item);
+            return;
+        }
         Ui.ForceFront(this);
     }
 

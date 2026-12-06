@@ -71,6 +71,8 @@ public sealed class Settings
     public bool ShowInfoBeforeDownload { get; set; } = true;
     /// <summary>The window that shows each download's progress (like IDM).</summary>
     public bool ShowProgressWindow { get; set; } = true;
+    /// <summary>The «اكتمل التحميل» window (open, open the folder, drag the file to the desktop) after each download.</summary>
+    public bool ShowCompleteWindow { get; set; } = true;
     public bool? ProgressDetailsVisible { get; set; }
     public bool ProgressAutoClose { get; set; }
     public bool ProgressOpenFile { get; set; }

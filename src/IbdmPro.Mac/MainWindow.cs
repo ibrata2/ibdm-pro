@@ -137,6 +137,7 @@ public sealed class MainWindow : Window
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, (_, e) =>
         {
+            if (FileDrag.Busy) return; // our own file being dragged out
             foreach (var f in e.Data.GetFiles() ?? [])
                 if (f.TryGetLocalPath() is { } p && Torrents.IsTorrentFile(p)) TorrentWindow.Open(new CaptureRequest { Kind = "torrent", Url = p });
         });
@@ -614,6 +615,10 @@ public sealed class MainWindow : Window
             else ProgressWindow.Open(r.Item, _manager);
         };
         _list.SelectionChanged += (_, _) => UpdateDetail();
+        // Finished files can be dragged out to the desktop or any folder (moved on the same disk, copied to another).
+        FileDrag.Attach(_list, Selected, null, e => e.Source is Visual v
+            && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Button>(v, true) is null
+            && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ListBoxItem>(v, true) is not null);
         var menu = new ContextMenu();
         menu.Opening += (_, e) => { if (Selected().Count == 0) e.Cancel = true; else FillMenu(menu); };
         _list.ContextMenu = menu;

@@ -15,7 +15,7 @@ public sealed class SettingsWindow : Window
     private readonly Dictionary<string, Button> _navButtons = [];
 
     private readonly TextBox _root = Look.Input(ltr: true);
-    private readonly CheckBox _startup, _tray, _notify, _showInfo, _resume, _updates, _showProgress, _capture;
+    private readonly CheckBox _startup, _tray, _notify, _showInfo, _resume, _updates, _showProgress, _showComplete, _capture;
     private readonly RadioButton _langAr = new(), _langEn = new();
     private readonly List<(RadioButton Button, string Key)> _themes = [];
     private readonly Slider _conn = new() { Minimum = 1, Maximum = 32, IsSnapToTickEnabled = true, TickFrequency = 1 };
@@ -46,6 +46,7 @@ public sealed class SettingsWindow : Window
         _tray = Look.Check(L.T("عند إغلاق النافذة يبقى البرنامج يعمل بشريط القوائم بالأعلى"), _s.MinimizeToTray);
         _notify = Look.Check(L.T("إشعار عند اكتمال التحميل"), _s.NotifyOnComplete);
         _showProgress = Look.Check(L.T("إظهار نافذة تقدّم التحميل (التفاصيل والسرعة وكل اتصال) عند بدء كل تحميل"), _s.ShowProgressWindow);
+        _showComplete = Look.Check(L.T("إظهار نافذة «اكتمل التحميل» بعد كل تحميل (فتح، فتح المجلد، سحب الملف لسطح المكتب)"), _s.ShowCompleteWindow);
         _showInfo = Look.Check(L.T("عرض نافذة «معلومات الملف» (الحجم والنوع ومكان الحفظ) قبل كل تحميل"), _s.ShowInfoBeforeDownload);
         _resume = Look.Check(L.T("استئناف التحميلات غير المكتملة تلقائياً عند تشغيل البرنامج"), _s.ResumeOnStart);
         _capture = Look.Check(L.T("التقاط التحميلات من المتصفح"), _s.CaptureEnabled);
@@ -126,7 +127,7 @@ public sealed class SettingsWindow : Window
         row.Children.Add(_root);
         p.Children.Add(row);
         p.Children.Add(new Border { Height = 10 });
-        foreach (var c in new[] { _startup, _tray, _notify, _showInfo, _showProgress, _resume, _updates }) p.Children.Add(c);
+        foreach (var c in new[] { _startup, _tray, _notify, _showInfo, _showProgress, _showComplete, _resume, _updates }) p.Children.Add(c);
 
         p.Children.Add(Look.Label("اللغة / Language"));
         var langs = new WrapPanel();
@@ -345,6 +346,7 @@ public sealed class SettingsWindow : Window
         _s.NotifyOnComplete = _notify.IsChecked == true;
         _s.ShowInfoBeforeDownload = _showInfo.IsChecked == true;
         _s.ShowProgressWindow = _showProgress.IsChecked == true;
+        _s.ShowCompleteWindow = _showComplete.IsChecked == true;
         _s.ResumeOnStart = _resume.IsChecked == true;
         _s.CheckUpdatesOnStart = _updates.IsChecked == true;
         _s.AutoUpdateEngine = _autoEngine.IsChecked == true;

@@ -130,7 +130,9 @@ public sealed class MacApp : Application
         Manager.Limiter.BytesPerSecond = settings.SpeedLimitKBps * 1024L;
         Manager.ItemCompleted += item => Dispatcher.UIThread.Post(() =>
         {
-            if (Settings.Current.NotifyOnComplete) Notify(L.T("اكتمل التحميل"), item.FileName);
+            // the progress window (when open) turns into «اكتمل التحميل» by itself
+            if (Settings.Current.ShowCompleteWindow && !ProgressWindow.IsOpenFor(item)) CompleteWindow.Show(item);
+            else if (Settings.Current.NotifyOnComplete) Notify(L.T("اكتمل التحميل"), item.FileName);
         });
         Manager.UserStarted += item => Dispatcher.UIThread.Post(() =>
         {

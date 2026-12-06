@@ -290,7 +290,7 @@ public sealed class SettingsWindow : Window
 
     // general
     private readonly TextBox _root = Ui.Input();
-    private readonly CheckBox _startup, _tray, _notify, _showInfo, _resume, _updates, _showProgress;
+    private readonly CheckBox _startup, _tray, _notify, _showInfo, _resume, _updates, _showProgress, _showComplete;
     private readonly RadioButton _langAr = new(), _langEn = new();
     private readonly List<(RadioButton Button, string Key)> _themes = [];
     // speed
@@ -327,6 +327,7 @@ public sealed class SettingsWindow : Window
         _tray = Ui.Check(L.T("عند إغلاق النافذة يبقى البرنامج يعمل بجانب الساعة"), _s.MinimizeToTray);
         _notify = Ui.Check(L.T("إشعار عند اكتمال التحميل"), _s.NotifyOnComplete);
         _showProgress = Ui.Check(L.T("إظهار نافذة تقدّم التحميل (التفاصيل والسرعة وكل اتصال) عند بدء كل تحميل"), _s.ShowProgressWindow);
+        _showComplete = Ui.Check(L.T("إظهار نافذة «اكتمل التحميل» بعد كل تحميل (فتح، فتح المجلد، سحب الملف لسطح المكتب)"), _s.ShowCompleteWindow);
         _showInfo = Ui.Check(L.T("عرض نافذة «معلومات الملف» (الحجم والنوع ومكان الحفظ) قبل كل تحميل"), _s.ShowInfoBeforeDownload);
         _resume = Ui.Check(L.T("استئناف التحميلات غير المكتملة تلقائياً عند تشغيل البرنامج"), _s.ResumeOnStart);
         _capture = Ui.Check(L.T("التقاط التحميلات من المتصفح"), _s.CaptureEnabled);
@@ -406,7 +407,7 @@ public sealed class SettingsWindow : Window
         p.Children.Add(row);
         var spacer = new Border { Height = 12 };
         p.Children.Add(spacer);
-        foreach (var c in new[] { _startup, _tray, _notify, _showInfo, _showProgress, _resume, _updates }) p.Children.Add(c);
+        foreach (var c in new[] { _startup, _tray, _notify, _showInfo, _showProgress, _showComplete, _resume, _updates }) p.Children.Add(c);
 
         // Language: each choice is written in its own language so it can always be found.
         p.Children.Add(Ui.Label("اللغة / Language"));
@@ -679,6 +680,7 @@ public sealed class SettingsWindow : Window
         _s.NotifyOnComplete = _notify.IsChecked == true;
         _s.ShowInfoBeforeDownload = _showInfo.IsChecked == true;
         _s.ShowProgressWindow = _showProgress.IsChecked == true;
+        _s.ShowCompleteWindow = _showComplete.IsChecked == true;
         _s.ResumeOnStart = _resume.IsChecked == true;
         _s.CheckUpdatesOnStart = _updates.IsChecked == true;
         _s.AutoUpdateEngine = _autoEngine.IsChecked == true;

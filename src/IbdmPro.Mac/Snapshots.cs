@@ -88,6 +88,7 @@ public static class Snapshots
         var finished = m.Items.First(i => i.Status == DownloadStatus.Completed);
         finished.PageUrl = "https://www.example.com/music/page";
         Save(PropertiesWindow.Build(finished), Path.Combine(dir, "9-properties.png"));
+        Save(CompleteWindow.Preview(finished), Path.Combine(dir, "18-complete.png"));
         var q = s.Queues[0];
         q.ScheduleEnabled = true; q.StartTime = "02:30"; q.Daily = true; q.WhenDone = "shutdown";
         Save(ScheduleWindow.Build(q), Path.Combine(dir, "10-schedule.png"));
