@@ -40,12 +40,14 @@ object Engine {
                 Log.e("IBRA", "engine", e)
                 error = e.message ?: e.toString()
             }
-            ready.countDown()
+            // the daily update replaces yt-dlp's file: downloads wait for it, or one starting at the same moment
+            // reads a half-written file ("ZipImportError: bad local file header")
             updateIfDue(ctx)
+            ready.countDown()
         }
     }
 
-    /** Waits until the engine is unpacked. */
+    /** Waits until the engine is unpacked (and, once a day, updated). */
     fun await() { ready.await() }
 
     private fun updateIfDue(ctx: Context) {
