@@ -357,6 +357,7 @@ jobs:
             بعد كل تحديث اضغط ⟳ على بطاقة الإضافة.
 
             **أندرويد:** حمّل **IBRA-Download-Manager-Android-arm64.apk** (أغلب الهواتف)، أو **‑armv7.apk** للهواتف القديمة، وثبّته.
+            **شاشة السيارة (أندرويد):** **IBRA-Download-Manager-Android-Car-arm64.apk**، أو **‑Car-armv7.apk** للشاشات القديمة — واجهة عرضية تناسب شاشة السيارة، وتتنصب ويا تطبيق الموبايل.
             **ماك:** **IBRA-Download-Manager-${{ steps.v.outputs.version }}-mac-arm64.dmg** لأجهزة Apple (M1، M2، M3، M4…)، أو **‑mac-x64.dmg** لأجهزة Intel. افتحه واسحب البرنامج على Applications، وأول مرة: إعدادات النظام ← الخصوصية والأمان ← «فتح على أي حال». إضافة Safari تنزل ويا البرنامج.
             **آيفون:** **IBRA-Download-Manager-iPhone-unsigned.ipa** غير موقّع — وقّعه وثبّته بأداة مثل Sideloadly أو AltStore.
 
@@ -569,13 +570,18 @@ jobs:
           if [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then unset ANDROID_KEYSTORE_FILE; echo "::warning::ANDROID_KEYSTORE_PASSWORD is not set: test-signed APKs"; fi
           gradle assembleRelease --no-daemon -PappVersion=1.0.${{ github.run_number }} -PappCode=${{ github.run_number }}
           mkdir -p ../../build/mobile
-          out=app/build/outputs/apk/release
-          ls -la $out
+          out=app/build/outputs/apk/phone/release
+          car=app/build/outputs/apk/car/release
+          ls -la $out $car
           # Only APKs signed with the app's own key go into the release (phones accept updates only with the same key).
           pre=IBRA-Download-Manager-Android; [ -z "${ANDROID_KEYSTORE_FILE:-}" ] && pre=test-signed-IBRA-Download-Manager-Android
-          cp $out/app-arm64-v8a-release.apk ../../build/mobile/$pre-arm64.apk
-          cp $out/app-armeabi-v7a-release.apk ../../build/mobile/$pre-armv7.apk
-          cp $out/app-x86_64-release.apk ../../build/mobile/test-x86_64.apk
+          cp $out/app-phone-arm64-v8a-release.apk ../../build/mobile/$pre-arm64.apk
+          cp $out/app-phone-armeabi-v7a-release.apk ../../build/mobile/$pre-armv7.apk
+          cp $out/app-phone-x86_64-release.apk ../../build/mobile/test-x86_64.apk
+          # the car app (head unit screens, landscape)
+          cp $car/app-car-arm64-v8a-release.apk ../../build/mobile/$pre-Car-arm64.apk
+          cp $car/app-car-armeabi-v7a-release.apk ../../build/mobile/$pre-Car-armv7.apk
+          cp $car/app-car-x86_64-release.apk ../../build/mobile/test-car-x86_64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -626,6 +632,15 @@ jobs:
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab files ; sleep 4 ; adb exec-out screencap -p > shots/ar-2-files.png
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab settings ; sleep 3 ; adb exec-out screencap -p > shots/ar-3-settings.png
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab youtube ; sleep 8 ; adb exec-out screencap -p > shots/ar-4-youtube.png
+            # the car app on a car-sized wide screen (1024x600, like a head unit)
+            adb shell cmd locale set-app-locales com.ibrata2.ibradm.car --locales ar-IQ || true
+            adb install -r -g apk/test-car-x86_64.apk
+            adb shell wm size 1024x600 ; adb shell wm density 160 ; sleep 2
+            adb shell am start -n com.ibrata2.ibradm.car/com.ibrata2.ibradm.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://github.com/ibrata2/ibdm-pro/raw/main/assets/ibdm-512.png" --ez start true ; sleep 25
+            adb shell am start -n com.ibrata2.ibradm.car/com.ibrata2.ibradm.MainActivity --es tab downloader ; sleep 4 ; adb exec-out screencap -p > shots/car-1-downloader.png
+            adb shell am start -n com.ibrata2.ibradm.car/com.ibrata2.ibradm.MainActivity --es tab files ; sleep 4 ; adb exec-out screencap -p > shots/car-2-files.png
+            adb shell am start -n com.ibrata2.ibradm.car/com.ibrata2.ibradm.MainActivity --es tab settings ; sleep 3 ; adb exec-out screencap -p > shots/car-3-settings.png
+            adb shell am start -n com.ibrata2.ibradm.car/com.ibrata2.ibradm.MainActivity --es tab youtube ; sleep 10 ; adb exec-out screencap -p > shots/car-4-youtube.png
             adb shell content query --uri content://media/external/downloads --projection _display_name:_size:relative_path || true
             adb logcat -d | grep -iE "IBRA|youtubedl|AndroidRuntime" | tail -60 || true
       - uses: actions/upload-artifact@v4
@@ -751,7 +766,7 @@ jobs:
         run: |
           mkdir -p mobile
           prev=$(gh release list -R ${{ github.repository }} --limit 10 --json tagName --jq '.[].tagName' | grep -v "^v1.0.${{ github.run_number }}$" | head -1)
-          for f in IBRA-Download-Manager-Android-arm64.apk IBRA-Download-Manager-Android-armv7.apk IBRA-Download-Manager-iPhone-unsigned.ipa IBRA-Download-Manager-mac-arm64-app.zip IBRA-Download-Manager-mac-x64-app.zip; do
+          for f in IBRA-Download-Manager-Android-arm64.apk IBRA-Download-Manager-Android-armv7.apk IBRA-Download-Manager-Android-Car-arm64.apk IBRA-Download-Manager-Android-Car-armv7.apk IBRA-Download-Manager-iPhone-unsigned.ipa IBRA-Download-Manager-mac-arm64-app.zip IBRA-Download-Manager-mac-x64-app.zip; do
             if [ ! -f "mobile/$f" ] && [ -n "$prev" ]; then
               gh release download "$prev" -R ${{ github.repository }} -p "$f" -D mobile && echo "$f taken from $prev" || echo "$f is not in $prev either"
             fi
@@ -764,6 +779,8 @@ jobs:
           files: |
             mobile/IBRA-Download-Manager-Android-arm64.apk
             mobile/IBRA-Download-Manager-Android-armv7.apk
+            mobile/IBRA-Download-Manager-Android-Car-arm64.apk
+            mobile/IBRA-Download-Manager-Android-Car-armv7.apk
             mobile/IBRA-Download-Manager-iPhone-unsigned.ipa
             mobile/IBRA-Download-Manager-*-mac-*.dmg
             mobile/IBRA-Download-Manager-mac-*-app.zip

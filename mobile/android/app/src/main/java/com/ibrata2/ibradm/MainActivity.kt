@@ -62,6 +62,9 @@ class MainActivity : Activity() {
     private val modeButtons = mutableListOf<Pair<String, TextView>>()
     private val thumbs = HashMap<String, Bitmap?>()
     private val refresh = { render() }
+    /** The car app: a wide head-unit screen — menu down the side, the pages laid out side by side, bigger to tap. */
+    private val car = BuildConfig.CAR
+    private lateinit var listRight: LinearLayout
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
     private fun round(color: Int, radius: Int = 14, stroke: Int? = null) = GradientDrawable().apply {
@@ -81,26 +84,36 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.decorView.layoutDirection = if (L.ar) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         mode = Prefs.defaultMode
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        val root = LinearLayout(this).apply { orientation = if (car) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; setBackgroundColor(bg) }
         val content = FrameLayout(this)
-        root.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         pages += youtubePage()
         pages += downloaderPage()
         pages += filesPage()
         pages += settingsPage()
         pages.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
 
-        // the bar at the bottom
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Color.parseColor("#141418")); setPadding(0, dp(4), 0, dp(4)) }
+        // the menu: a bar at the bottom on the phone, a column down the side in the car
+        val nav = LinearLayout(this).apply {
+            orientation = if (car) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setBackgroundColor(Color.parseColor("#141418"))
+            if (car) { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(6), dp(10), dp(6), dp(10)) } else setPadding(0, dp(4), 0, dp(4))
+        }
+        if (car) nav.addView(ImageView(this).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { bottomMargin = dp(8) })
         listOf("▶" to "YouTube", "⬇" to L.t("المحمّل", "Downloader"), "📁" to L.t("ملفاتي", "My files"), "⚙" to L.t("الإعدادات", "Settings")).forEachIndexed { i, (icon, name) ->
             val b = TextView(this).apply {
-                text = "$icon\n$name"; gravity = Gravity.CENTER; textSize = 12f; setPadding(0, dp(6), 0, dp(6))
+                text = "$icon\n$name"; gravity = Gravity.CENTER; textSize = if (car) 15f else 12f
+                setPadding(0, dp(if (car) 12 else 6), 0, dp(if (car) 12 else 6))
                 isClickable = true; setOnClickListener { show(i) }
             }
             tabs += b
-            nav.addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            nav.addView(b, if (car) LinearLayout.LayoutParams(dp(104), 0, 1f) else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
-        root.addView(nav)
+        if (car) {
+            root.addView(nav, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            root.addView(content, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        } else {
+            root.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            root.addView(nav)
+        }
         setContentView(root)
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -115,7 +128,10 @@ class MainActivity : Activity() {
     private fun show(i: Int) {
         tab = i
         pages.forEachIndexed { k, p -> p.visibility = if (k == i) View.VISIBLE else View.GONE }
-        tabs.forEachIndexed { k, t -> t.setTextColor(if (k == i) red else muted); t.typeface = if (k == i) Typeface.DEFAULT_BOLD else Typeface.DEFAULT }
+        tabs.forEachIndexed { k, t ->
+            t.setTextColor(if (k == i) red else muted); t.typeface = if (k == i) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            if (car) t.background = if (k == i) round(Color.parseColor("#2A1416"), 14) else null
+        }
         if (i == 2) render()
     }
 
@@ -190,6 +206,7 @@ class MainActivity : Activity() {
     // ---------- the downloader ----------
 
     private fun downloaderPage(): View {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), 0) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), 0) }
 
         // header: logo, name, "about"
@@ -235,11 +252,15 @@ class MainActivity : Activity() {
             "YouTube, Instagram, TikTok, Facebook, X and any direct file. Or from any app: Share → IBRA DM. You get a notification when it's done."), 11.5f, muted).apply { setPadding(0, dp(10), 0, 0) })
         root.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
 
-        // what is downloading now
-        root.addView(text(L.t("جاري التحميل", "Downloading now"), 16f, ink, true).apply { setPadding(0, dp(16), 0, dp(8)) })
+        // what is downloading now: under the link on the phone, beside it in the car
+        val now = if (car) LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(14), dp(16), 0) } else root
+        now.addView(text(L.t("جاري التحميل", "Downloading now"), 16f, ink, true).apply { setPadding(0, if (car) 0 else dp(16), 0, dp(8)) })
         active = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
-        root.addView(ScrollView(this).apply { addView(active) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        return root
+        now.addView(ScrollView(this).apply { addView(active) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        if (!car) return root
+        page.addView(ScrollView(this).apply { addView(root) }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1.1f))
+        page.addView(now, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        return page
     }
 
     // ---------- my files ----------
@@ -251,7 +272,14 @@ class MainActivity : Activity() {
         head.addView(button(L.t("حذف المكتملة من القائمة", "Clear finished")) { clearFinished() }.apply { textSize = 12f; setPadding(dp(10), dp(6), dp(10), dp(6)) })
         root.addView(head)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        if (car) {
+            // two columns of files on the wide screen
+            val cols = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            listRight = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
+            cols.addView(list, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            cols.addView(listRight, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+            root.addView(ScrollView(this).apply { addView(cols) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        } else root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         return root
     }
 
@@ -314,6 +342,12 @@ class MainActivity : Activity() {
         }
         section(L.t("حول", "About"))
         item(L.t("حول التطبيق", "About"), { BuildConfig.VERSION_NAME }) { about() }
+        if (car) {
+            // the wide screen: settings in a centred column, not stretched across
+            val frame = FrameLayout(this)
+            frame.addView(col, FrameLayout.LayoutParams(dp(720), WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+            return ScrollView(this).apply { addView(frame) }
+        }
         return ScrollView(this).apply { addView(col) }
     }
 
@@ -378,11 +412,15 @@ class MainActivity : Activity() {
         if (now.isEmpty()) active.addView(text(L.t("لا يوجد تحميل الآن. الملفات المكتملة بـ «ملفاتي».", "Nothing downloading. Finished files are in “My files”."), 13f, muted))
         for (j in now) active.addView(row(j), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
         list.removeAllViews()
+        if (car) listRight.removeAllViews()
         if (jobs.isEmpty()) {
             list.addView(text(L.t("لا توجد ملفات بعد.", "No files yet."), 13f, muted).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
-        for (j in jobs) list.addView(row(j), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        jobs.forEachIndexed { n, j ->
+            val col = if (car && n % 2 == 1) listRight else list
+            col.addView(row(j), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        }
     }
 
     private fun row(j: Job): View {
@@ -529,7 +567,9 @@ class MainActivity : Activity() {
                 var apk: String? = null
                 for (i in 0 until assets.length()) {
                     val a = assets.getJSONObject(i)
-                    if (a.getString("name").endsWith("-$abi.apk")) apk = a.getString("browser_download_url")
+                    // the phone app and the car app each take their own APK
+                    val want = if (car) "IBRA-Download-Manager-Android-Car-$abi.apk" else "IBRA-Download-Manager-Android-$abi.apk"
+                    if (a.getString("name") == want) apk = a.getString("browser_download_url")
                 }
                 val target = apk ?: json.getString("html_url")
                 runOnUiThread {

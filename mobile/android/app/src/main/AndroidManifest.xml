@@ -10,7 +10,7 @@
 
     <application
         android:name=".App"
-        android:label="IBRA DM"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
@@ -21,6 +21,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="${orientation}"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -38,6 +39,7 @@
         <activity
             android:name=".PlayerActivity"
             android:exported="false"
+            android:screenOrientation="${orientation}"
             android:configChanges="orientation|screenSize|screenLayout"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 

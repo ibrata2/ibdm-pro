@@ -31,6 +31,24 @@ android {
         }
     }
 
+    // Two apps from the same code: the phone app, and the car app (wide screen of a car's head unit, landscape only).
+    // They install side by side (different package names).
+    flavorDimensions += "screen"
+    productFlavors {
+        create("phone") {
+            dimension = "screen"
+            buildConfigField("boolean", "CAR", "false")
+            manifestPlaceholders["appLabel"] = "IBRA DM"
+            manifestPlaceholders["orientation"] = "unspecified"
+        }
+        create("car") {
+            dimension = "screen"
+            applicationIdSuffix = ".car"
+            buildConfigField("boolean", "CAR", "true")
+            manifestPlaceholders["appLabel"] = "IBRA DM Car"
+            manifestPlaceholders["orientation"] = "sensorLandscape"
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
