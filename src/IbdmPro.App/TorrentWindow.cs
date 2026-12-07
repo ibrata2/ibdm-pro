@@ -239,6 +239,7 @@ public sealed class TorrentWindow : Window
             TorrentHash = _summary?.InfoHash, Category = Settings.Current.CategoryFor(biggest).Name,
         };
         _manager.Add(item, start: _startNow.IsChecked == true);
+        IbdmApp.Instance.Main.Select(item); // shows it in «التورنت»
         IbdmApp.Instance.Tray?.Notify(L.T("بدأ تحميل التورنت"), name, null);
         Close();
     }

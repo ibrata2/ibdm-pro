@@ -21,8 +21,8 @@ public sealed class Row : INotifyPropertyChanged
     private Category Cat => Settings.Current.CategoryNamed(Item.Category) ?? Settings.Current.CategoryFor(Item.FileName);
     public string Name => Item.FileName;
     public FlowDirection NameFlow => Ui.DirectionOf(Item.FileName);
-    public string Glyph => Cat.Icon;
-    public Brush GlyphBrush => Theme.Br(Cat.Color);
+    public string Glyph => Item.Kind == DownloadKind.Torrent ? "\uE968" : Cat.Icon;
+    public Brush GlyphBrush => Item.Kind == DownloadKind.Torrent ? Theme.Green : Theme.Br(Cat.Color);
     public string Size => Item.TotalBytes > 0 ? Fmt.Size(Item.TotalBytes) : (Item.Downloaded > 0 ? Fmt.Size(Item.Downloaded) : "—");
     public double Percent => Item.Percent;
     public string PercentText => Item.Status == DownloadStatus.Completed ? "100%" : Item.TotalBytes > 0 ? $"{Item.Percent:0.#}%" : (Item.Downloaded > 0 ? Fmt.Size(Item.Downloaded) : "");
@@ -35,7 +35,7 @@ public sealed class Row : INotifyPropertyChanged
     /// <summary>The small bar under the state: shown while a download with a known size is not finished.</summary>
     public Visibility BarVisible => Item.Status is not (DownloadStatus.Completed or DownloadStatus.Error) && Item.TotalBytes > 0 && Item.Downloaded > 0
         ? Visibility.Visible : Visibility.Collapsed;
-    public string Category => L.T(Item.Category);
+    public string Category => Item.Kind == DownloadKind.Torrent ? L.T("تورنت") : L.T(Item.Category);
     public string Description => Item.Description ?? Item.Quality ?? "";
     public Brush StatusBrush => Item.Status switch
     {
@@ -915,6 +915,8 @@ public sealed class MainWindow : Window
     /// <summary>Shows and selects one download in the list (used by "into the app" in the progress window).</summary>
     public void Select(DownloadItem item)
     {
+        // a torrent is shown in «التورنت», an ordinary download in the other sections
+        if ((item.Kind == DownloadKind.Torrent) != (_filter == "torrent")) SetFilter(item.Kind == DownloadKind.Torrent ? "torrent" : "all");
         Sync();
         var row = _rows.FirstOrDefault(r => r.Item == item);
         if (row is null) return;
@@ -934,13 +936,15 @@ public sealed class MainWindow : Window
         foreach (var r in _rows) r.Refresh();
         if (added) Resort();
 
-        Count("all", items.Count);
-        Count("active", items.Count(i => i.IsActive || i.Status == DownloadStatus.Queued));
-        Count("unfinished", items.Count(i => i.Status != DownloadStatus.Completed));
-        Count("done", items.Count(i => i.Status == DownloadStatus.Completed));
-        Count("torrent", items.Count(i => i.Kind == DownloadKind.Torrent));
-        foreach (var c in Settings.Current.Categories) Count("cat:" + c.Name, items.Count(i => i.Category == c.Name));
-        foreach (var q in Settings.Current.Queues) Count("queue:" + q.Name, items.Count(i => i.QueueName == q.Name));
+        var torrents = items.Count(i => i.Kind == DownloadKind.Torrent);
+        Count("torrent", torrents);
+        var plain = items.Where(i => i.Kind != DownloadKind.Torrent).ToList(); // the other sections count ordinary downloads only
+        Count("all", plain.Count);
+        Count("active", plain.Count(i => i.IsActive || i.Status == DownloadStatus.Queued));
+        Count("unfinished", plain.Count(i => i.Status != DownloadStatus.Completed));
+        Count("done", plain.Count(i => i.Status == DownloadStatus.Completed));
+        foreach (var c in Settings.Current.Categories) Count("cat:" + c.Name, plain.Count(i => i.Category == c.Name));
+        foreach (var q in Settings.Current.Queues) Count("queue:" + q.Name, plain.Count(i => i.QueueName == q.Name));
 
         var speed = _manager.TotalSpeed;
         var active = items.Count(i => i.IsActive);
@@ -984,6 +988,8 @@ public sealed class MainWindow : Window
     private bool Matches(Row r)
     {
         var i = r.Item;
+        // torrents live only in their own section «التورنت»; every other section is the ordinary downloads
+        if ((i.Kind == DownloadKind.Torrent) != (_filter == "torrent")) return false;
         var ok = _filter switch
         {
             "all" => true,

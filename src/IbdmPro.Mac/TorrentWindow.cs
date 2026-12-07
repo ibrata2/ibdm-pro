@@ -236,6 +236,7 @@ public sealed class TorrentWindow : Window
             TorrentHash = _summary?.InfoHash, Category = Settings.Current.CategoryFor(biggest).Name,
         };
         _manager.Add(item, start: _startNow.IsChecked == true);
+        MacApp.Instance.Main.Select(item); // shows it in «التورنت»
         MacApp.Instance.Notify(L.T("بدأ تحميل التورنت"), name);
         Close();
     }

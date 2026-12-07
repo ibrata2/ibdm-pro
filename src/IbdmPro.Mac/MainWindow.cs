@@ -21,8 +21,8 @@ public sealed class Row(DownloadItem item) : INotifyPropertyChanged
 
     private Category Cat => Settings.Current.CategoryNamed(Item.Category) ?? Settings.Current.CategoryFor(Item.FileName);
     public string Name => Item.FileName;
-    public Geometry Glyph => Geometry.Parse(MainWindow.CategoryIcon(Cat));
-    public IBrush GlyphBrush => Brush.Parse(Cat.Color);
+    public Geometry Glyph => Geometry.Parse(Item.Kind == DownloadKind.Torrent ? Look.Icons.Magnet : MainWindow.CategoryIcon(Cat));
+    public IBrush GlyphBrush => Item.Kind == DownloadKind.Torrent ? Look.Green : Brush.Parse(Cat.Color);
     public string Size => Item.TotalBytes > 0 ? Fmt.Size(Item.TotalBytes) : (Item.Downloaded > 0 ? Fmt.Size(Item.Downloaded) : "—");
     public double Percent => Item.Percent;
     public string Speed => Item.Status == DownloadStatus.Downloading ? Fmt.Speed(Item.Speed) : "";
@@ -31,7 +31,7 @@ public sealed class Row(DownloadItem item) : INotifyPropertyChanged
         : Item.Status == DownloadStatus.Completed ? Item.StatusText
         : Item.TotalBytes > 0 && Item.Downloaded > 0 ? $"{Item.Percent:0.#}%  {Item.StatusText}" : Item.StatusText;
     public bool BarVisible => Item.Status is not (DownloadStatus.Completed or DownloadStatus.Error) && Item.TotalBytes > 0 && Item.Downloaded > 0;
-    public string Category => L.T(Item.Category);
+    public string Category => Item.Kind == DownloadKind.Torrent ? L.T("تورنت") : L.T(Item.Category);
     public string Description => Item.Description ?? Item.Quality ?? "";
     public IBrush StatusBrush => Item.Status switch
     {
@@ -764,6 +764,7 @@ public sealed class MainWindow : Window
 
     public void Select(DownloadItem item)
     {
+        if ((item.Kind == DownloadKind.Torrent) != (_filter == "torrent")) SetFilter(item.Kind == DownloadKind.Torrent ? "torrent" : "all");
         Sync(true);
         if (_byId.TryGetValue(item.Id, out var row)) { _list.SelectedItem = row; _list.ScrollIntoView(row); }
     }
@@ -787,13 +788,15 @@ public sealed class MainWindow : Window
         }
         foreach (var r in _rows) r.Refresh();
 
-        Count("all", items.Count);
-        Count("active", items.Count(i => i.IsActive || i.Status == DownloadStatus.Queued));
-        Count("unfinished", items.Count(i => i.Status != DownloadStatus.Completed));
-        Count("done", items.Count(i => i.Status == DownloadStatus.Completed));
-        Count("torrent", items.Count(i => i.Kind == DownloadKind.Torrent));
-        foreach (var c in Settings.Current.Categories) Count("cat:" + c.Name, items.Count(i => i.Category == c.Name));
-        foreach (var q in Settings.Current.Queues) Count("queue:" + q.Name, items.Count(i => i.QueueName == q.Name));
+        var torrents = items.Count(i => i.Kind == DownloadKind.Torrent);
+        Count("torrent", torrents);
+        var plain = items.Where(i => i.Kind != DownloadKind.Torrent).ToList(); // the other sections count ordinary downloads only
+        Count("all", plain.Count);
+        Count("active", plain.Count(i => i.IsActive || i.Status == DownloadStatus.Queued));
+        Count("unfinished", plain.Count(i => i.Status != DownloadStatus.Completed));
+        Count("done", plain.Count(i => i.Status == DownloadStatus.Completed));
+        foreach (var c in Settings.Current.Categories) Count("cat:" + c.Name, plain.Count(i => i.Category == c.Name));
+        foreach (var q in Settings.Current.Queues) Count("queue:" + q.Name, plain.Count(i => i.QueueName == q.Name));
 
         var active = items.Count(i => i.IsActive);
         _speed.Text = active > 0 ? L.F("⬇ {0} قيد التحميل", active) + "   " + Fmt.Speed(_manager.TotalSpeed) : "";
@@ -845,6 +848,8 @@ public sealed class MainWindow : Window
     private bool Matches(Row r)
     {
         var i = r.Item;
+        // torrents live only in their own section «التورنت»; every other section is the ordinary downloads
+        if ((i.Kind == DownloadKind.Torrent) != (_filter == "torrent")) return false;
         var ok = _filter switch
         {
             "all" => true,
