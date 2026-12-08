@@ -32,8 +32,21 @@
     b.click();
   }
 
+  // a real click through the browser (YouTube ignores clicks made by scripts); if that is not possible, a script click
+  let busy = false;
+  function skip(b) {
+    const r = b.getBoundingClientRect();
+    busy = true;
+    try {
+      api.runtime.sendMessage({ cmd: 'skipAd', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) })
+        .then(res => { if (!res || !res.ok) press(b); })
+        .catch(() => press(b))
+        .finally(() => setTimeout(() => { busy = false; }, 800));
+    } catch (e) { press(b); busy = false; }
+  }
+
   function tick() {
-    if (!on) return;
+    if (!on || busy || window.top !== window) return;
     const player = document.querySelector('#movie_player, .html5-video-player');
     if (player && !(player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) return;
     for (const b of document.querySelectorAll(SKIP)) {
@@ -41,7 +54,8 @@
       // one press; if YouTube did not take it, try again a moment later
       if (pressed.has(b)) { pressed.delete(b); continue; }
       pressed.add(b);
-      press(b);
+      skip(b);
+      break;
     }
   }
   setInterval(tick, 400);

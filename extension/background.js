@@ -369,6 +369,9 @@ async function handle(msg, sender, reply) {
       });
       if (!ok) { appCheckedAt = 0; refreshBadge(); }
       reply({ ok });
+    } else if (msg.cmd === 'skipAd') {
+      // YouTube only accepts a real click on its Skip button: one is made through the browser itself
+      reply({ ok: await realClick(sender.tab && sender.tab.id, msg.x, msg.y) });
     } else if (msg.cmd === 'link') {
       // Safari: a link to a file clicked on a page (there is no downloads API to take it from).
       const { paused } = await api.storage.local.get({ paused: false });
@@ -390,3 +393,30 @@ async function handle(msg, sender, reply) {
 setInterval(() => refreshBadge(), 15000);
 refreshBadge();
 api.storage.local.get({ lang: 'ar' }).then(v => { IBDM_LANG = v.lang; buildMenus(); refreshBadge(); });
+
+// A real mouse click at a point of a tab (YouTube ignores clicks made by page scripts on its Skip button).
+// Chrome, Edge, Brave and Opera: through the debugger API for a split second — the browser may show its
+// "started debugging this browser" bar for a moment. Elsewhere it is not available and the caller falls back.
+async function realClick(tabId, x, y) {
+  if (!api.debugger || tabId == null || typeof x !== 'number' || typeof y !== 'number') return false;
+  const target = { tabId };
+  let attached = false;
+  try {
+    await api.debugger.attach(target, '1.3');
+    attached = true;
+    // page zoom: the page measures in its own pixels, the click is in screen pixels of the tab
+    let zoom = 1;
+    try { zoom = await api.tabs.getZoom(tabId) || 1; } catch (e) { }
+    x = Math.round(x * zoom); y = Math.round(y * zoom);
+    const ev = { x, y, button: 'left', clickCount: 1 };
+    await api.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await api.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type: 'mousePressed', ...ev });
+    await api.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type: 'mouseReleased', ...ev });
+    return true;
+  } catch (e) {
+    console.log('IBDM skip click:', e && e.message);
+    return false;
+  } finally {
+    if (attached) try { await api.debugger.detach(target); } catch (e) { }
+  }
+}

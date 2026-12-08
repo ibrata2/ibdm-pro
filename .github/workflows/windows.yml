@@ -82,6 +82,7 @@ jobs:
           Copy-Item $ext $ff -Recurse -Force
           $j = Get-Content "$ff/manifest.json" -Raw -Encoding utf8 | ConvertFrom-Json
           $j.background = [pscustomobject]@{ scripts = @("i18n.js", "background.js") }
+          $j.permissions = @($j.permissions | Where-Object { $_ -ne "debugger" }) # Chrome-family only (pressing YouTube's Skip)
           $j | Add-Member -NotePropertyName browser_specific_settings -NotePropertyValue ([pscustomobject]@{ gecko = [pscustomobject]@{ id = "ibdm-pro@ibraprogram"; strict_min_version = "128.0" } })
           [IO.File]::WriteAllText((Resolve-Path "$ff/manifest.json"), ($j | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
           Get-Content "$ff/manifest.json"
@@ -401,12 +402,13 @@ jobs:
           shutil.copytree('build/ext/extension', 'build/ext/extension-firefox')
           f = copy.deepcopy(m)
           f['background'] = {'scripts': ['i18n.js', 'background.js']}
+          f['permissions'] = [x for x in m['permissions'] if x != 'debugger']
           f['browser_specific_settings'] = {'gecko': {'id': 'ibdm-pro@ibraprogram', 'strict_min_version': '128.0'}}
           json.dump(f, open('build/ext/extension-firefox/manifest.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
           shutil.copytree('build/ext/extension', 'build/ext/extension-safari')
           s = copy.deepcopy(m)
           s['background'] = {'scripts': ['i18n.js', 'background.js'], 'persistent': False}
-          s['permissions'] = [x for x in m['permissions'] if x != 'downloads']
+          s['permissions'] = [x for x in m['permissions'] if x not in ('downloads', 'debugger')]
           json.dump(s, open('build/ext/extension-safari/manifest.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
           PY
           cat build/ext/extension-safari/manifest.json | head -30
