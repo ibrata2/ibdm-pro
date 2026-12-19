@@ -191,5 +191,7 @@ public static class Torrents
     {
         if (_engine is null) return;
         try { await _engine.StopAllAsync(TimeSpan.FromSeconds(5)); } catch (Exception e) { Log.Write($"torrent shutdown: {e.Message}"); }
+        try { _engine.Dispose(); } catch (Exception) { }
+        _engine = null; // a later torrent starts a fresh engine (with the settings of that moment)
     }
 }

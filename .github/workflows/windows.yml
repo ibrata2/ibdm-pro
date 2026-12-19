@@ -481,7 +481,7 @@ jobs:
             cp -R "build/IBRA Download Manager Extension.app" "$app/Contents/Resources/"
             # ad-hoc signature (no Apple account): every program and library inside first, then the app
             # (every file next to the program, .dll files too, or codesign calls the bundle unsigned)
-            find "$app/Contents/MacOS" -type f ! -name IBRADownloadManager | while read -r f; do codesign -f -s - "$f" 2>/dev/null; done
+            find "$app/Contents/MacOS" -type f ! -name IBRADownloadManager | while read -r f; do codesign -f -s - "$f" 2>/dev/null || true; done
             for f in "$app"/Contents/Resources/tools/*; do codesign -v "$f" 2>/dev/null || codesign -f -s - "$f"; done
             codesign -f -s - "$app"
             codesign -v --verbose=2 "$app"
