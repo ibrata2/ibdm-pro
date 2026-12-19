@@ -454,10 +454,10 @@ manager.Dispose();
                 try
                 {
                     using var mcts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var mtimer = System.Diagnostics.Stopwatch.StartNew();
                     var file = await Torrents.FetchMetadataAsync(mag.Link, mcts.Token);
                     var sum = Torrents.Read(file);
-                    live.Add($"magnet file list: {mag.Name} → {sum?.Files.Count} files, {sum?.Size} bytes in {sw.Elapsed.TotalSeconds:0}s");
+                    live.Add($"magnet file list: {mag.Name} → {sum?.Files.Count} files, {sum?.Size} bytes in {mtimer.Elapsed.TotalSeconds:0}s");
                 }
                 catch (Exception e) { live.Add($"magnet file list: {mag.Name} → {e.GetType().Name} {e.Message}"); }
             }
