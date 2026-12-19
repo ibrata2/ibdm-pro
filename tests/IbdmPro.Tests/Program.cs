@@ -447,6 +447,20 @@ manager.Dispose();
             if (firstOf.TryGetValue("1337x", out var x))
                 live.Add("1337x magnet from its page: " + (await TorrentSearch.ResolveAsync(x, sources, lcts.Token))?[..60]);
             else live.Add("1337x magnet from its page: no result to try");
+            // a magnet link's file list, fetched from the people sharing it (what the add window shows before downloading)
+            var mag = firstOf.Values.Where(r => r.Link.StartsWith("magnet:") && r.Seeds > 5).OrderByDescending(r => r.Seeds).FirstOrDefault();
+            if (mag is not null)
+            {
+                try
+                {
+                    using var mcts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var file = await Torrents.FetchMetadataAsync(mag.Link, mcts.Token);
+                    var sum = Torrents.Read(file);
+                    live.Add($"magnet file list: {mag.Name} → {sum?.Files.Count} files, {sum?.Size} bytes in {sw.Elapsed.TotalSeconds:0}s");
+                }
+                catch (Exception e) { live.Add($"magnet file list: {mag.Name} → {e.GetType().Name} {e.Message}"); }
+            }
         }
         catch (Exception e) { live.Add("search stopped: " + e.Message); }
     }

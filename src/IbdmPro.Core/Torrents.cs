@@ -73,6 +73,22 @@ public static class Torrents
         return to;
     }
 
+    /// <summary>Gets a magnet link's file list (name, size, every file) from the people sharing it, before downloading,
+    /// so the files to download can be chosen. Saved as a .torrent named by its code; returns its path.</summary>
+    public static async Task<string> FetchMetadataAsync(string magnet, CancellationToken ct)
+    {
+        var link = MagnetLink.Parse(magnet);
+        Directory.CreateDirectory(FilesDir);
+        var path = Path.Combine(FilesDir, link.InfoHashes.V1OrV2.ToHex() + ".torrent");
+        if (File.Exists(path) && Torrent.TryLoad(path, out _)) return path;
+        var engine = await EngineAsync();
+        var data = await engine.DownloadMetadataAsync(link, ct);
+        var tmp = path + ".part";
+        await File.WriteAllBytesAsync(tmp, data.ToArray(), ct);
+        File.Move(tmp, path, true);
+        return path;
+    }
+
     /// <summary>The name a magnet link gives (dn=…), or its code.</summary>
     public static string MagnetName(string magnet) =>
         MagnetLink.TryParse(magnet, out var m) ? (m.Name is { Length: > 0 } n ? n : m.InfoHashes.V1OrV2.ToHex()) : "torrent";
@@ -96,9 +112,18 @@ public static class Torrents
                 CreateContainingDirectory = true,
             }.ToSettings();
             Directory.CreateDirectory(item.Folder);
-            manager = IsMagnet(item.Url)
-                ? await engine.AddAsync(MagnetLink.Parse(item.Url), item.Folder, ts)
-                : await engine.AddAsync(item.Url, item.Folder, ts);
+            // the file list may still be being fetched for this torrent (the add window was just closed): wait for it to let go
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    manager = IsMagnet(item.Url)
+                        ? await engine.AddAsync(MagnetLink.Parse(item.Url), item.Folder, ts)
+                        : await engine.AddAsync(item.Url, item.Folder, ts);
+                    break;
+                }
+                catch (TorrentException) when (attempt < 10) { await Task.Delay(1000, ct); }
+            }
         }
         item.TorrentHash = manager.InfoHashes.V1OrV2.ToHex();
         await manager.StartAsync();
@@ -124,6 +149,8 @@ public static class Torrents
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
+                wanted = manager.Files.Where(f => f.Priority != Priority.DoNotDownload).ToList();
+                item.TotalBytes = wanted.Sum(f => f.Length);
                 long done = 0;
                 foreach (var f in wanted) done += (long)(f.BitField.PercentComplete * f.Length / 100.0);
                 item.Downloaded = Math.Min(done, item.TotalBytes);

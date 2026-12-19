@@ -14,6 +14,7 @@ public sealed class TorrentWindow : Window
     private readonly DownloadManager _manager;
     private readonly TextBox _link = Look.Input();
     private readonly TextBox _folder = Look.Input();
+    private CancellationTokenSource? _fetch;
     private readonly TextBlock _status = Look.Text("", 12.5, Look.Muted, wrap: true);
     private readonly TextBlock _name = Look.Text("", 15, Look.Ink, bold: true, wrap: true);
     private readonly TextBlock _size = Look.Text("", 12.5, Look.Muted, wrap: true);
@@ -60,6 +61,7 @@ public sealed class TorrentWindow : Window
 
     internal TorrentWindow(DownloadManager manager)
     {
+        Closed += (_, _) => _fetch?.Cancel();
         _manager = manager;
         Look.Setup(this, L.T("إضافة تورنت"), 640, 560);
         SizeToContent = SizeToContent.Height;
@@ -159,7 +161,8 @@ public sealed class TorrentWindow : Window
             {
                 _source = url;
                 _summary = null;
-                ShowInfo(Torrents.MagnetName(url), L.T("الحجم والملفات تظهر بعد أن يجلب البرنامج معلومات التورنت من الشبكة."), []);
+                ShowInfo(Torrents.MagnetName(url), L.T("جاري جلب قائمة الملفات من الشبكة… تكدر تنتظر حتى تختار الملفات، أو تبدي التحميل هسه وتنزل كلها."), []);
+                _ = FetchFilesAsync(url);
                 return;
             }
             string file;
@@ -191,6 +194,29 @@ public sealed class TorrentWindow : Window
         }
     }
 
+    /// <summary>A magnet link has no file list of its own: it is fetched from the people sharing the torrent,
+    /// then the files are shown to tick the ones to download.</summary>
+    private async Task FetchFilesAsync(string magnet)
+    {
+        _fetch?.Cancel();
+        var cts = _fetch = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        try
+        {
+            var file = await Torrents.FetchMetadataAsync(magnet, cts.Token);
+            if (_source != magnet || !IsVisible) return;
+            var s = Torrents.Read(file) ?? throw new InvalidDataException();
+            _summary = s;
+            ShowInfo(s.Name, Fmt.Size(s.Size) + "  •  " + L.F("{0} ملف", s.Files.Count), s.Files);
+        }
+        catch (Exception e)
+        {
+            if (_source != magnet || _summary is not null || !IsVisible) return;
+            Log.Write($"torrent files: {e.Message}");
+            _size.Text = L.T("ما وصلت قائمة الملفات (ماكو أحد يشارك هذا التورنت هسه). تكدر تبدي التحميل وتنزل كل الملفات.");
+            _files.Children.Clear();
+        }
+    }
+
     private void ShowInfo(string name, string size, IReadOnlyList<TorrentFileEntry> files)
     {
         _status.Text = "";
@@ -198,7 +224,7 @@ public sealed class TorrentWindow : Window
         _size.Text = size;
         _files.Children.Clear();
         _checks.Clear();
-        if (files.Count == 0) _files.Children.Add(Look.Text(L.T("كل ملفات التورنت"), 12.5, Look.Muted));
+        if (files.Count == 0) _files.Children.Add(Look.Text(L.T("جاري جلب قائمة الملفات…"), 12.5, Look.Muted));
         foreach (var f in files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
         {
             var box = Look.Check($"{f.Path}   ({Fmt.Size(f.Length)})", true);

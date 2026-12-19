@@ -635,3 +635,6 @@ Copy to desktop
 Could not move the file
 Could not copy the file
 Drag the file icon to the desktop or any folder: on the same disk it is moved, on another disk it is copied. Hold Option ⌥ to always copy, Command ⌘ to move.
+Getting the file list from the network… wait to choose the files, or start now to download all of them.
+The file list did not arrive (nobody is sharing this torrent right now). You can start and download all the files.
+Getting the file list…
