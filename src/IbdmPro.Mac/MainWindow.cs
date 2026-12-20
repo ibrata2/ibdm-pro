@@ -715,6 +715,7 @@ public sealed class MainWindow : Window
         if (done) Add(L.T("فتح باستخدام…"), Look.Icons.File, () => OpenWith(one.FullPath), exists);
         Add(L.T("فتح المجلد"), Look.Icons.Folder, OpenSelectedFolder);
         if (!done) Add(L.T("عرض نافذة التقدّم"), Look.Icons.Download, () => ProgressWindow.Open(one, _manager));
+        if (sel.Count == 1 && one.Kind == DownloadKind.Torrent) Add(L.T("اختيار الملفات…"), Look.Icons.File, () => TorrentWindow.Edit(one));
         Sep();
         if (sel.Any(i => i.Status is DownloadStatus.Paused or DownloadStatus.Error or DownloadStatus.Queued))
             Add(L.T("استئناف"), Look.Icons.Play, () => ForSelected(i => _manager.Resume(i)));

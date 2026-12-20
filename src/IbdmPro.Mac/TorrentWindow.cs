@@ -26,6 +26,7 @@ public sealed class TorrentWindow : Window
     private string? _source;   // a magnet link or the saved .torrent file
     private TorrentSummary? _summary;
     private string? _pageUrl;
+    private DownloadItem? _edit; // «اختيار الملفات» of a torrent already in the list
 
     public static void Open(CaptureRequest? req = null)
     {
@@ -44,6 +45,37 @@ public sealed class TorrentWindow : Window
         };
         w.Show();
         w.Activate();
+    }
+
+    /// <summary>«اختيار الملفات»: the files of a torrent already in the list, to tick or untick while it downloads
+    /// (like uTorrent's file list).</summary>
+    public static void Edit(DownloadItem item)
+    {
+        var app = MacApp.Instance;
+        var w = new TorrentWindow(app.Manager) { _edit = item };
+        w.Title = L.T("اختيار الملفات");
+        w._link.Text = item.Url;
+        w._link.IsReadOnly = true;
+        w._folder.Text = item.Folder;
+        w._folder.IsEnabled = false;
+        w._startNow.IsVisible = false;
+        w.Opened += (_, _) => w.LoadEdit();
+        w.Show();
+        w.Activate();
+    }
+
+    private void LoadEdit()
+    {
+        var item = _edit!;
+        _source = item.Url;
+        _summary = Torrents.FilesOf(item);
+        if (_summary is not null) ShowInfo(_summary.Name, "", _summary.Files);
+        else if (Torrents.IsMagnet(item.Url))
+        {
+            ShowInfo(item.FileName, L.T("جاري جلب قائمة الملفات من الشبكة…"), []);
+            _ = FetchFilesAsync(item.Url);
+        }
+        else _status.Text = L.T("تعذّرت قراءة التورنت: ") + item.Url;
     }
 
     /// <summary>For --snapshot: the window showing a torrent's files, as after reading a .torrent file.</summary>
@@ -234,6 +266,7 @@ public sealed class TorrentWindow : Window
             _checks.Add((box, f));
             _files.Children.Add(box);
         }
+        PreTick();
         _result.IsVisible = true;
         _download.IsEnabled = true;
     }
@@ -246,9 +279,56 @@ public sealed class TorrentWindow : Window
         _download.IsEnabled = chosen.Count > 0;
     }
 
+    /// <summary>Ticks the files as they should start: a torrent already in the list shows the files chosen for it;
+    /// a magnet link that names its files (so=5,18) has only those ticked.</summary>
+    private void PreTick()
+    {
+        if (_checks.Count == 0) return;
+        var target = _edit ?? Existing();
+        if (target is not null)
+        {
+            var skip = new HashSet<string>(target.TorrentSkip ?? [], StringComparer.OrdinalIgnoreCase);
+            foreach (var c in _checks) c.Box.IsChecked = !skip.Contains(c.File.Path);
+        }
+        else if (_source is not null && Torrents.IsMagnet(_source) && Torrents.MagnetSelectOnly(_source) is { } only
+                 && _checks.Any(c => only.Contains(c.File.Index)))
+            foreach (var c in _checks) c.Box.IsChecked = only.Contains(c.File.Index);
+        UpdateSize();
+    }
+
+    /// <summary>The same torrent when it is already in the list (adding it again would download it twice).</summary>
+    private DownloadItem? Existing()
+    {
+        var hash = _summary?.InfoHash ?? (_source is not null && Torrents.IsMagnet(_source) ? Torrents.MagnetHash(_source) : null);
+        if (hash is null) return null;
+        return _manager.Items.FirstOrDefault(i => i.Kind == DownloadKind.Torrent && !i.Removed
+            && (string.Equals(i.TorrentHash, hash, StringComparison.OrdinalIgnoreCase)
+                || (Torrents.IsMagnet(i.Url) && string.Equals(Torrents.MagnetHash(i.Url), hash, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    /// <summary>Saves the ticked files to a torrent already in the list and applies them at once: unticked files
+    /// stop, newly ticked ones start (a finished torrent starts again for them).</summary>
+    private void ApplyTo(DownloadItem item)
+    {
+        if (_checks.Count == 0) { Close(); return; }
+        item.TorrentSkip = _checks.Where(c => c.Box.IsChecked != true).Select(c => c.File.Path).ToList();
+        item.TorrentHash ??= _summary?.InfoHash;
+        var wanted = _checks.Where(c => c.Box.IsChecked == true).Sum(c => c.File.Length);
+        if (wanted > 0) item.TotalBytes = wanted;
+        _ = Torrents.ApplySelectionAsync(item);
+        if (item.Status == DownloadStatus.Completed && item.Downloaded < wanted)
+        {
+            item.Status = DownloadStatus.Paused;
+            _manager.Resume(item);
+        }
+        _manager.Save();
+        Close();
+    }
+
     private void Add()
     {
         if (_source is null) return;
+        if ((_edit ?? Existing()) is { } already) { ApplyTo(already); return; }
         var folder = (_folder.Text ?? "").Trim();
         try { Directory.CreateDirectory(folder); }
         catch (Exception e) { _status.Text = e.Message; return; }

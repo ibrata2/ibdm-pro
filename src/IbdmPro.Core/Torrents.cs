@@ -4,8 +4,9 @@ using MonoTorrent.Client;
 
 namespace IbdmPro.Core;
 
-/// <summary>One file inside a torrent (shown in the torrent window so the person can pick what to download).</summary>
-public sealed record TorrentFileEntry(string Path, long Length);
+/// <summary>One file inside a torrent (shown in the torrent window so the person can pick what to download).
+/// <see cref="Index"/> is its place in the torrent (the order a magnet link's so= counts in).</summary>
+public sealed record TorrentFileEntry(string Path, long Length, int Index = -1);
 
 /// <summary>What a .torrent file holds: its name, size and files.</summary>
 public sealed record TorrentSummary(string Name, long Size, string InfoHash, IReadOnlyList<TorrentFileEntry> Files);
@@ -58,8 +59,82 @@ public static class Torrents
     public static TorrentSummary? Read(string path)
     {
         if (!Torrent.TryLoad(path, out var t)) return null;
-        return new TorrentSummary(t.Name, t.Size, t.InfoHashes.V1OrV2.ToHex(),
-            t.Files.Select(f => new TorrentFileEntry(f.Path.ToString(), f.Length)).ToList());
+        return Summary(t);
+    }
+
+    private static TorrentSummary Summary(Torrent t) =>
+        new(t.Name, t.Size, t.InfoHashes.V1OrV2.ToHex(),
+            t.Files.OrderBy(f => f.OffsetInTorrent).Select((f, i) => new TorrentFileEntry(f.Path.ToString(), f.Length, i)).ToList());
+
+    /// <summary>The code (info hash) of a magnet link, or null.</summary>
+    public static string? MagnetHash(string magnet) =>
+        MagnetLink.TryParse(magnet, out var m) ? m.InfoHashes.V1OrV2.ToHex() : null;
+
+    /// <summary>The files a magnet link asks for with so= (like "so=5,18" or "so=0-3,7"), by their place in the
+    /// torrent; null when it doesn't ask for particular files.</summary>
+    public static HashSet<int>? MagnetSelectOnly(string magnet)
+    {
+        var q = magnet.IndexOf('?');
+        if (q < 0) return null;
+        foreach (var part in magnet[(q + 1)..].Split('&'))
+        {
+            if (!part.StartsWith("so=", StringComparison.OrdinalIgnoreCase)) continue;
+            var set = new HashSet<int>();
+            foreach (var piece in Uri.UnescapeDataString(part[3..]).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var dash = piece.IndexOf('-');
+                if (dash > 0 && int.TryParse(piece[..dash], out var a) && int.TryParse(piece[(dash + 1)..], out var b) && a <= b && b - a < 100000)
+                    for (var i = a; i <= b; i++) set.Add(i);
+                else if (int.TryParse(piece, out var one)) set.Add(one);
+            }
+            return set.Count > 0 ? set : null;
+        }
+        return null;
+    }
+
+    /// <summary>The files of a torrent already in the list: from its saved .torrent file, or from the file list the
+    /// engine already got for it. Null when the list hasn't come from the network yet (a magnet link).</summary>
+    public static TorrentSummary? FilesOf(DownloadItem item)
+    {
+        if (!IsMagnet(item.Url) && File.Exists(item.Url) && Read(item.Url) is { } fromFile) return fromFile;
+        var hash = item.TorrentHash ?? (IsMagnet(item.Url) ? MagnetHash(item.Url) : null);
+        if (hash is null) return null;
+        var saved = SavedMetadata(hash);
+        return saved is null ? null : Read(saved);
+    }
+
+    /// <summary>A .torrent with this code that the app already has: fetched in the add window, or saved by the engine
+    /// while downloading the torrent.</summary>
+    private static string? SavedMetadata(string hash)
+    {
+        var mine = Path.Combine(FilesDir, hash + ".torrent");
+        if (File.Exists(mine) && Torrent.TryLoad(mine, out _)) return mine;
+        if (_engine is not null)
+        {
+            var m = _engine.Torrents.FirstOrDefault(t => string.Equals(t.InfoHashes.V1OrV2.ToHex(), hash, StringComparison.OrdinalIgnoreCase));
+            if (m is { HasMetadata: true } && File.Exists(m.MetadataPath) && Torrent.TryLoad(m.MetadataPath, out _)) return m.MetadataPath;
+        }
+        var metaDir = Path.Combine(CacheDir, "metadata");
+        if (Directory.Exists(metaDir))
+            foreach (var f in Directory.EnumerateFiles(metaDir, "*.torrent"))
+                if (Path.GetFileNameWithoutExtension(f).Equals(hash, StringComparison.OrdinalIgnoreCase) && Torrent.TryLoad(f, out _)) return f;
+        return null;
+    }
+
+    /// <summary>Applies the item's chosen files (TorrentSkip) to the running torrent straight away: unticked files
+    /// stop, ticked ones start. Does nothing when the torrent isn't running (it is applied when it starts).</summary>
+    public static async Task ApplySelectionAsync(DownloadItem item)
+    {
+        if (_engine is null) return;
+        var manager = Find(_engine, item);
+        if (manager is not { HasMetadata: true }) return;
+        var skip = new HashSet<string>(item.TorrentSkip ?? [], StringComparer.OrdinalIgnoreCase);
+        foreach (var f in manager.Files)
+        {
+            var off = skip.Contains(f.Path.ToString());
+            if (off != (f.Priority == Priority.DoNotDownload))
+                await manager.SetFilePriorityAsync(f, off ? Priority.DoNotDownload : Priority.Normal);
+        }
     }
 
     /// <summary>Keeps a copy of a .torrent file in the app's folder; returns its new path.</summary>
@@ -78,10 +153,20 @@ public static class Torrents
     public static async Task<string> FetchMetadataAsync(string magnet, CancellationToken ct)
     {
         var link = MagnetLink.Parse(magnet);
+        var hash = link.InfoHashes.V1OrV2.ToHex();
         Directory.CreateDirectory(FilesDir);
-        var path = Path.Combine(FilesDir, link.InfoHashes.V1OrV2.ToHex() + ".torrent");
+        var path = Path.Combine(FilesDir, hash + ".torrent");
         if (File.Exists(path) && Torrent.TryLoad(path, out _)) return path;
+        // a torrent already downloading has its file list: asking the network again fails ("already registered")
+        if (SavedMetadata(hash) is { } have) { File.Copy(have, path, true); return path; }
         var engine = await EngineAsync();
+        var running = engine.Torrents.FirstOrDefault(t => string.Equals(t.InfoHashes.V1OrV2.ToHex(), hash, StringComparison.OrdinalIgnoreCase));
+        if (running is not null)
+        {
+            await running.WaitForMetadataAsync(ct);
+            if (SavedMetadata(hash) is { } got) { File.Copy(got, path, true); return path; }
+            throw new InvalidDataException(L.T("قائمة الملفات بعدها ما وصلت."));
+        }
         var data = await engine.DownloadMetadataAsync(link, ct);
         var tmp = path + ".part";
         await File.WriteAllBytesAsync(tmp, data.ToArray(), ct);
@@ -138,6 +223,13 @@ public static class Torrents
             }
             var torrent = manager.Torrent!;
             item.FileName = torrent.Name;
+            // keep the file list, so the files can be chosen again later (even after a restart)
+            try
+            {
+                var keep = Path.Combine(FilesDir, item.TorrentHash + ".torrent");
+                if (!File.Exists(keep) && File.Exists(manager.MetadataPath)) { Directory.CreateDirectory(FilesDir); File.Copy(manager.MetadataPath, keep); }
+            }
+            catch (Exception e) { Log.Write($"torrent keep files: {e.Message}"); }
             var skip = new HashSet<string>(item.TorrentSkip ?? [], StringComparer.OrdinalIgnoreCase);
             foreach (var f in manager.Files)
                 if (skip.Contains(f.Path.ToString()) != (f.Priority == Priority.DoNotDownload))
