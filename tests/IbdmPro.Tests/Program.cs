@@ -362,6 +362,11 @@ manager.Dispose();
     Check(summary is { Name: "sample.bin", Size: 3_000_000, Files.Count: 1 }, "torrent: name, size and files read from a .torrent file");
     Check(Torrents.IsMagnet("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Some+Name")
           && Torrents.MagnetName("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Some+Name") == "Some Name", "torrent: magnet link name");
+    Check(Torrents.MagnetSelectOnly("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=X&so=5,18") is { Count: 2 } so1 && so1.Contains(5) && so1.Contains(18)
+          && Torrents.MagnetSelectOnly("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&so=0-2,7") is { Count: 4 }
+          && Torrents.MagnetSelectOnly("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=X") is null, "torrent: a magnet link's chosen files (so=)");
+    Check(Torrents.FilesOf(new DownloadItem { Kind = DownloadKind.Torrent, Url = torrentPath }) is { Files.Count: 1 } fo && fo.Files[0].Index == 0,
+          "torrent: the files of a torrent in the list can be read again to choose them");
 
     var seedPort = 47000 + Random.Shared.Next(1000);
     MonoTorrent.Client.EngineSettings Local(string cache, int p) => new MonoTorrent.Client.EngineSettingsBuilder
