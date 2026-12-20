@@ -1,0 +1,12 @@
+total 10096
+drwxr-xr-x  7 runner  staff      224 Dec 20 06:14 .
+drwxr-xr-x@ 7 runner  staff      224 Dec 20 06:09 ..
+-rw-r--r--  1 runner  staff     1778 Dec 20 06:19 .downloads.json
+-rw-------  1 runner  staff  1017460 Dec 20 06:14 B E A U T Y  F O R  A S H E S on Instagram   If Abel was a booger, Luke would definitely pick him. S.mp4
+-rw-------  1 runner  staff   788493 Dec 20 06:11 HTML Video.mp4
+-rw-------  1 runner  staff   401215 Dec 20 06:11 ibdm-512.png
+-rw-------  1 runner  staff  2953029 Dec 20 06:13 TikTok - Make Your Day.mp4
+B E A U T Y  F O R  A S H E S on Instagram   If Abel was a booger, Luke would definitely pick him. S.mp4: ISO Media, MP4 Base Media v1 [ISO 14496-12:2003]
+HTML Video.mp4:                                                                                           ISO Media, MP4 v2 [ISO 14496-14]
+ibdm-512.png:                                                                                             PNG image data, 512 x 512, 8-bit/color RGBA, non-interlaced
+TikTok - Make Your Day.mp4:                                                                               ISO Media, MP4 Base Media v1 [ISO 14496-12:2003]
