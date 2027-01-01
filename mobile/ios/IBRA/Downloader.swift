@@ -37,6 +37,9 @@ final class Downloader: NSObject, ObservableObject {
     private var running: Job.ID?
     private var task: URLSessionDownloadTask?
     private var session: URLSession!
+    /// For reading pages (no delegate); like `session`, it goes through the browser's proxy for blocked sites.
+    private var net: URLSession = .shared
+    private var sessionStamp = -1
     private var finish: ((URL?, URLResponse?, Error?) -> Void)?
 
     static var folder: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
@@ -44,7 +47,7 @@ final class Downloader: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+        freshSession()
         if let data = try? Data(contentsOf: listFile), let saved = try? JSONDecoder().decode([Job].self, from: data) {
             jobs = saved.map { var j = $0; if j.status == .running { j.status = .waiting }; return j }
         }
@@ -91,8 +94,26 @@ final class Downloader: NSObject, ObservableObject {
         save()
     }
 
+    /// The connections again when the browser's proxy changed (a blocked site downloads through the proxy too).
+    private func freshSession() {
+        let stamp = Proxies.shared.stamp
+        guard stamp != sessionStamp else { return }
+        sessionStamp = stamp
+        session?.finishTasksAndInvalidate()
+        let proxy = Proxies.shared.configurations()
+        let c = URLSessionConfiguration.default
+        c.proxyConfigurations = proxy
+        session = URLSession(configuration: c, delegate: self, delegateQueue: .main)
+        if proxy.isEmpty { net = .shared } else {
+            let n = URLSessionConfiguration.default
+            n.proxyConfigurations = proxy
+            net = URLSession(configuration: n)
+        }
+    }
+
     private func pump() {
         guard running == nil, let next = jobs.last(where: { $0.status == .waiting }) else { return }
+        freshSession()
         running = next.id
         update(next.id) { $0.status = .running; $0.progress = 0; $0.detail = t("جاري البحث عن الملف…", "Looking for the file…") }
         // Leaving the app doesn't stop the download at once (iOS gives it time; while something plays in the app's
@@ -503,7 +524,7 @@ extension Downloader {
         // A file plays as it is; a page: find the video in it (its text, or the hidden browser).
         var req = URLRequest(url: url)
         req.setValue(Downloader.userAgent, forHTTPHeaderField: "User-Agent")
-        let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+        let (bytes, resp) = try await net.bytes(for: req)
         let mime = resp.mimeType?.lowercased() ?? ""
         if mime.contains("html") || mime.isEmpty {
             var data = Data()

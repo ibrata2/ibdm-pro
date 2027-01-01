@@ -37,4 +37,8 @@ object Prefs {
     var youtubeHome: String
         get() = p.getString("ytHome", "https://m.youtube.com/") ?: "https://m.youtube.com/"
         set(v) = p.edit().putString("ytHome", v).apply()
+    /** The browser tab's start page. */
+    var browserHome: String
+        get() = p.getString("webHome", "https://www.google.com/") ?: "https://www.google.com/"
+        set(v) = p.edit().putString("webHome", v).apply()
 }

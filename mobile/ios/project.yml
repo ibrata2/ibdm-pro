@@ -31,6 +31,10 @@ targets:
         UIFileSharingEnabled: true
         UIUserInterfaceStyle: Dark
         UIBackgroundModes: [audio]
+        # the browser opens any site (some are still http://), and files are downloaded from any link
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsArbitraryLoadsInWebContent: true
         CFBundleURLTypes:
           - CFBundleURLName: com.ibrata2.ibradm
             CFBundleURLSchemes: [ibradm]

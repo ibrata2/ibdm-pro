@@ -14,6 +14,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        Proxies.init(this)
+        try { Proxies.apply() } catch (_: Throwable) { }
         Downloads.load(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(Engine.CHANNEL, L.t("التحميلات", "Downloads"), NotificationManager.IMPORTANCE_LOW))

@@ -38,9 +38,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
-/** Four pages: YouTube (browse, watch, download, keeps playing in the background), the downloader (paste or share a
- * link), my files (play, share, gallery, MP3, delete) and settings. */
+/** Five pages: YouTube (browse, watch, download, keeps playing in the background), the browser (any site, blocked
+ * sites through a proxy), the downloader (paste or share a link), my files (play, share, gallery, MP3, delete) and
+ * settings. */
 class MainActivity : Activity() {
+    private companion object { const val WEB = 1; const val DL = 2; const val FILES = 3; const val SET = 4 }
     private val bg = Color.parseColor("#0E0E11")
     private val card = Color.parseColor("#1A1A1F")
     private val line = Color.parseColor("#2C2C33")
@@ -55,6 +57,10 @@ class MainActivity : Activity() {
     private lateinit var updateBar: TextView
     private lateinit var youtube: YouTubePage
     private lateinit var ytDownload: TextView
+    private lateinit var browser: BrowserPage
+    private lateinit var address: EditText
+    private lateinit var shield: TextView
+    private lateinit var loading: ProgressBar
     private val pages = mutableListOf<View>()
     private val tabs = mutableListOf<TextView>()
     private var tab = 0
@@ -87,6 +93,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = if (car) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; setBackgroundColor(bg) }
         val content = FrameLayout(this)
         pages += youtubePage()
+        pages += browserPage()
         pages += downloaderPage()
         pages += filesPage()
         pages += settingsPage()
@@ -98,7 +105,7 @@ class MainActivity : Activity() {
             if (car) { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(6), dp(10), dp(6), dp(10)) } else setPadding(0, dp(4), 0, dp(4))
         }
         if (car) nav.addView(ImageView(this).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { bottomMargin = dp(8) })
-        listOf("▶" to "YouTube", "⬇" to L.t("المحمّل", "Downloader"), "📁" to L.t("ملفاتي", "My files"), "⚙" to L.t("الإعدادات", "Settings")).forEachIndexed { i, (icon, name) ->
+        listOf("▶" to "YouTube", "🌐" to L.t("المتصفح", "Browser"), "⬇" to L.t("المحمّل", "Downloader"), "📁" to L.t("ملفاتي", "My files"), "⚙" to L.t("الإعدادات", "Settings")).forEachIndexed { i, (icon, name) ->
             val b = TextView(this).apply {
                 text = "$icon\n$name"; gravity = Gravity.CENTER; textSize = if (car) 15f else 12f
                 setPadding(0, dp(if (car) 12 else 6), 0, dp(if (car) 12 else 6))
@@ -132,7 +139,8 @@ class MainActivity : Activity() {
             t.setTextColor(if (k == i) red else muted); t.typeface = if (k == i) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             if (car) t.background = if (k == i) round(Color.parseColor("#2A1416"), 14) else null
         }
-        if (i == 2) render()
+        if (i == FILES) render()
+        if (i == WEB) { browser.start(); paintShield() }
     }
 
     // ---------- YouTube ----------
@@ -158,12 +166,25 @@ class MainActivity : Activity() {
         return v
     }
 
-    private fun downloadFromYouTube() {
-        val url = YouTubePage.videoLink(youtube.web.url) ?: return
+    private fun downloadFromYouTube() { askQuality(YouTubePage.videoLink(youtube.web.url) ?: return) }
+
+    /** A file the browser page wants to download (any type): straight to the downloader. */
+    private fun downloadFile(url: String) {
+        val name = Uri.parse(url).lastPathSegment?.takeIf { it.isNotBlank() } ?: url
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("تحميل الملف", "Download the file")).setMessage(name)
+            .setPositiveButton(L.t("⬇ تحميل", "⬇ Download")) { _, _ ->
+                Downloads.add(this, Job(url = url, mode = "best"))
+                DownloadService.start(this)
+                toast(L.t("بدأ التحميل — شوفه بـ «ملفاتي»", "Download started — see “My files”"))
+            }.setNegativeButton(L.t("إلغاء", "Cancel"), null).show()
+    }
+
+    private fun askQuality(url: String, title: String = L.t("تحميل هذا الفيديو", "Download this video")) {
         val keys = arrayOf("best", "1080", "720", "480", "mp3")
         val names = arrayOf(L.t("فيديو — أفضل جودة", "Video — best"), "1080p", "720p", "480p", L.t("صوت MP3", "Audio MP3"))
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(L.t("تحميل هذا الفيديو", "Download this video"))
+            .setTitle(title)
             .setItems(names) { _, w ->
                 Downloads.add(this, Job(url = url, mode = keys[w]))
                 DownloadService.start(this)
@@ -173,6 +194,7 @@ class MainActivity : Activity() {
 
     override fun onBackPressed() {
         if (tab == 0 && youtube.back()) return
+        if (tab == WEB && browser.back()) return
         if (tab != 0) { show(0); return }
         @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -201,6 +223,146 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         PlaybackService.stop(this)
+    }
+
+    // ---------- the browser ----------
+
+    private fun browserPage(): View {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.parseColor("#141418"))
+            setPadding(dp(4), dp(6), dp(6), dp(6)); layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        fun icon(s: String, c: () -> Unit) = text(s, if (car) 22f else 19f, ink).apply {
+            setPadding(dp(if (car) 12 else 8), dp(4), dp(if (car) 12 else 8), dp(4)); isClickable = true; setOnClickListener { c() } }
+        browser = BrowserPage(this,
+            onUrl = { url -> runOnUiThread { if (!address.hasFocus()) address.setText(url ?: ""); paintShield() } },
+            onProgress = { p -> runOnUiThread { loading.progress = p; loading.visibility = if (p in 1..99) View.VISIBLE else View.INVISIBLE } },
+            onDownload = { url -> runOnUiThread { downloadFile(url) } },
+            onNote = { s -> runOnUiThread { toast(s); paintShield() } })
+        bar.addView(icon("‹") { browser.back() })
+        bar.addView(icon("›") { if (browser.web.canGoForward()) browser.web.goForward() })
+        bar.addView(icon("⟳") { browser.reload() })
+        address = EditText(this).apply {
+            hint = L.t("ابحث أو اكتب رابط", "Search or type a link"); setHintTextColor(muted); setTextColor(ink); textSize = 14f; isSingleLine = true
+            inputType = InputType.TYPE_TEXT_VARIATION_URI; imeOptions = EditorInfo.IME_ACTION_GO; textDirection = View.TEXT_DIRECTION_LOCALE
+            background = round(bg, 18, line); setPadding(dp(12), dp(8), dp(12), dp(8)); setSelectAllOnFocus(true)
+            setOnEditorActionListener { t, _, _ ->
+                browser.go(t.text.toString()); t.clearFocus()
+                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(t.windowToken, 0)
+                true
+            }
+        }
+        bar.addView(address, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        shield = icon("🛡") { proxyDialog() }
+        bar.addView(shield)
+        bar.addView(icon("⬇") { browser.web.url?.let { askQuality(it, L.t("تحميل من هذه الصفحة", "Download from this page")) } })
+        bar.addView(icon("⌂") { browser.home() })
+        v.addView(bar)
+        loading = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; visibility = View.INVISIBLE; progressTintList = android.content.res.ColorStateList.valueOf(red)
+        }
+        v.addView(loading, LinearLayout.LayoutParams(MATCH_PARENT, dp(3)))
+        v.addView(browser.web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        return v
+    }
+
+    /** The 🛡 button: red when this page goes through the proxy. */
+    private fun paintShield() {
+        if (!::shield.isInitialized) return
+        val url = browser.web.url
+        val on = Proxies.current != null && (Proxies.mode == Proxies.ALWAYS || (Proxies.mode == Proxies.AUTO && Proxies.isBlocked(url)))
+        shield.background = if (on) round(red, 10) else null
+    }
+
+    private fun modeName(m: String) = when (m) {
+        Proxies.ALWAYS -> L.t("دائماً — كل المواقع عبر البروكسي", "Always — every site through the proxy")
+        Proxies.OFF -> L.t("مطفّأ", "Off")
+        else -> L.t("تلقائي — بس المواقع المحجوبة", "Automatic — blocked sites only")
+    }
+
+    /** The proxy window: how it is used, this site, the list fastest first (pick one), get new ones, test again, add yours. */
+    private fun proxyDialog() {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("🛡 بروكسي المتصفح", "🛡 Browser proxy"))
+            .setView(ScrollView(this).apply { addView(col) })
+            .setNegativeButton(L.t("إغلاق", "Close"), null).create()
+        fun reopen() { dialog.dismiss(); proxyDialog() }
+        fun row(title: String, value: String, color: Int = ink, click: (() -> Unit)?) = col.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = round(card, 12, line); setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(text(title, 14f, ink), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(text(value, 13f, color, true))
+            if (click != null) { isClickable = true; setOnClickListener { click() } }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        row(L.t("الوضع", "Mode"), modeName(Proxies.mode), red) {
+            val keys = arrayOf(Proxies.AUTO, Proxies.ALWAYS, Proxies.OFF)
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(L.t("الوضع", "Mode"))
+                .setSingleChoiceItems(keys.map { modeName(it) }.toTypedArray(), keys.indexOf(Proxies.mode)) { d, w ->
+                    Proxies.mode = keys[w]; d.dismiss(); reopen(); paintShield(); browser.web.postDelayed({ browser.reload() }, 500)
+                }.show()
+        }
+        val url = browser.web.url
+        val host = Uri.parse(url ?: "").host?.removePrefix("www.")
+        if (host != null && Proxies.mode == Proxies.AUTO) {
+            val b = Proxies.isBlocked(url)
+            row(host, if (b) L.t("عبر البروكسي ✓", "Through proxy ✓") else L.t("مباشر", "Direct"), if (b) red else muted) {
+                if (b) Proxies.unmark(url) else Proxies.markBlocked(url)
+                reopen(); paintShield(); browser.web.postDelayed({ browser.reload() }, 500)
+            }
+        }
+
+        val status = text("", 12.5f, muted).apply { setPadding(dp(2), dp(8), dp(2), dp(6)) }
+        col.addView(status)
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun run(fetch: Boolean) {
+            if (Proxies.checking) return
+            status.text = L.t("أجيب وأفحص البروكسيات…", "Getting and testing proxies…")
+            Proxies.refresh(fetch, { n, total, found ->
+                status.text = L.t("فحصت $n من $total — شغّالة: $found", "Tested $n of $total — working: $found")
+            }) { found ->
+                toast(if (found > 0) L.t("لقيت $found بروكسي شغّال، مرتّبات حسب السرعة", "Found $found working proxies, fastest first")
+                      else L.t("ما لقيت بروكسي شغّال هسه، جرّب بعد شوية", "No working proxy found now, try again later"))
+                if (dialog.isShowing) reopen()
+                paintShield()
+            }
+        }
+        btns.addView(button(L.t("⟳ جلب بروكسيات جديدة", "⟳ Get new proxies"), red, Color.WHITE) { run(true) }.apply { textSize = 13f },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        btns.addView(button(L.t("⏱ فحص السرعة", "⏱ Test speed")) { run(false) }.apply { textSize = 13f },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        col.addView(btns)
+        col.addView(button(L.t("＋ إضافة بروكسي خاص بيك", "＋ Add your own proxy")) {
+            val input = EditText(this).apply { hint = "1.2.3.4:8080"; textDirection = View.TEXT_DIRECTION_LTR; inputType = InputType.TYPE_TEXT_VARIATION_URI }
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(L.t("بروكسي HTTP (العنوان:المنفذ)", "HTTP proxy (host:port)"))
+                .setView(input).setPositiveButton(L.t("إضافة", "Add")) { _, _ ->
+                    if (Proxies.addOwn(input.text.toString())) { reopen(); paintShield() } else toast(L.t("اكتبه هيج: 1.2.3.4:8080", "Write it like 1.2.3.4:8080"))
+                }.setNegativeButton(L.t("إلغاء", "Cancel"), null).show()
+        }.apply { textSize = 13f }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6); bottomMargin = dp(8) })
+
+        val list = synchronized(Proxies.items) { Proxies.items.toList() }
+        col.addView(text(if (list.isEmpty()) L.t("ماكو بروكسيات بعد — اضغط «جلب بروكسيات جديدة».", "No proxies yet — tap “Get new proxies”.")
+                         else L.t("الأسرع بالأول — اضغط على واحد حتى تستعمله", "Fastest first — tap one to use it"), 12.5f, muted).apply { setPadding(dp(2), dp(4), dp(2), dp(6)) })
+        val cur = Proxies.current
+        list.take(40).forEach { item ->
+            val ms = if (item.ms >= 9999) "—" else "${item.ms} ms"
+            val speedColor = when { item.ms < 800 -> green; item.ms < 2000 -> Color.parseColor("#E0B040"); else -> red }
+            col.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
+                background = round(if (item.address == cur) Color.parseColor("#2A1416") else card, 10, if (item.address == cur) red else line)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(text((if (item.address == cur) "● " else "") + item.address + (if (item.own) "  ★" else ""), 13.5f, ink), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(text(ms, 13f, speedColor, true))
+                isClickable = true
+                setOnClickListener { Proxies.current = item.address; reopen(); paintShield(); browser.web.postDelayed({ browser.reload() }, 500) }
+                setOnLongClickListener { Proxies.remove(item.address); reopen(); true }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
+        }
+        col.addView(text(L.t("البروكسيات مجانية وعامة: لا تسجّل دخول أو تدفع من خلالها. ضغطة طويلة على بروكسي تحذفه. التحميل من موقع محجوب يمر هم عبر البروكسي.",
+            "These are free public proxies: don't sign in or pay through them. Long-press a proxy to remove it. Downloads from a blocked site also go through the proxy."), 11.5f, muted).apply { setPadding(dp(2), dp(8), dp(2), 0) })
+        dialog.show()
+        if (list.isEmpty() && !Proxies.checking) run(true)
     }
 
     // ---------- the downloader ----------
@@ -331,6 +493,11 @@ class MainActivity : Activity() {
             toast(L.t("تم المسح", "Cleared"))
         }
 
+        section(L.t("المتصفح", "Browser"))
+        choice(L.t("صفحة البداية", "Start page"), arrayOf("https://www.google.com/", "https://duckduckgo.com/", "https://www.bing.com/"),
+            arrayOf("Google", "DuckDuckGo", "Bing"), { Prefs.browserHome }) { Prefs.browserHome = it }
+        item(L.t("🛡 البروكسي (فتح المواقع المحجوبة)", "🛡 Proxy (open blocked sites)"), { modeName(Proxies.mode).substringBefore(" —") }) { proxyDialog() }
+
         section(L.t("المحرّك", "Engine"))
         item(L.t("تحديث محرّك التحميل", "Update the download engine"), { "yt-dlp" }) { v ->
             v.text = "…"
@@ -366,11 +533,13 @@ class MainActivity : Activity() {
     /** A link shared from another app (YouTube "Share", the browser…) or opened from the test tools. */
     private fun handle(intent: Intent?) {
         if (intent == null) return
-        when (intent.getStringExtra("tab")) { "youtube" -> show(0); "downloader" -> show(1); "files" -> show(2); "settings" -> show(3) }
+        when (intent.getStringExtra("tab")) { "youtube" -> show(0); "browser" -> show(WEB); "downloader" -> show(DL); "files" -> show(FILES); "settings" -> show(SET) }
+        intent.getStringExtra("open")?.let { show(WEB); browser.start(); browser.go(it) }
+        if (intent.getBooleanExtra("proxies", false)) { show(WEB); proxyDialog() }
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.dataString ?: return
         val url = Regex("https?://\\S+").find(shared)?.value ?: return
         link.setText(url)
-        show(1)
+        show(DL)
         intent.getStringExtra("mode")?.let { mode = it; paintModes() }
         if (intent.getBooleanExtra("start", false)) download()
     }

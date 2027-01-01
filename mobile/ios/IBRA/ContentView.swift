@@ -8,12 +8,13 @@ private let card = Color(white: 0.10)
 private let line = Color(white: 0.18)
 private let pageBG = Color(white: 0.055)
 
-/// Four pages: YouTube (browse, watch, download), the downloader (paste any link), my files, and settings.
+/// Five pages: YouTube (browse, watch, download), the browser (any site; blocked sites through a proxy), the
+/// downloader (paste any link), my files, and settings.
 struct ContentView: View {
     @EnvironmentObject var dl: Downloader
     @Binding var incoming: String?
     // the page to open on ("-tab files" when started by the build for its screenshots)
-    @State private var tab = ["youtube": 0, "downloader": 1, "files": 2, "settings": 3][UserDefaults.standard.string(forKey: "tab") ?? ""] ?? 0
+    @State private var tab = ["youtube": 0, "browser": 4, "downloader": 1, "files": 2, "settings": 3][UserDefaults.standard.string(forKey: "tab") ?? ""] ?? 0
     @State private var toast: String?
     @ObservedObject private var player = Player.shared
 
@@ -24,6 +25,12 @@ struct ContentView: View {
                 flash(t("بدأ التحميل — شوفه بـ «ملفاتي»", "Download started — see “My files”"))
             }
             .tabItem { Label("YouTube", systemImage: "play.rectangle.fill") }.tag(0)
+
+            WebTab { link, mode in
+                dl.add(link, mode: mode)
+                flash(t("بدأ التحميل — شوفه بـ «ملفاتي»", "Download started — see “My files”"))
+            }
+            .tabItem { Label(t("المتصفح", "Browser"), systemImage: "globe") }.tag(4)
 
             DownloaderPage(incoming: $incoming, flash: flash, openFiles: { tab = 2 })
                 .tabItem { Label(t("المحمّل", "Downloader"), systemImage: "arrow.down.circle.fill") }.tag(1)
@@ -317,6 +324,9 @@ struct SettingsPage: View {
     @AppStorage("backgroundPlay") private var backgroundPlay = true
     @AppStorage("autoPaste") private var autoPaste = true
     @AppStorage("youtubeHome") private var youtubeHome = "https://m.youtube.com/"
+    @AppStorage("browserHome") private var browserHome = "https://www.google.com/"
+    @ObservedObject private var proxies = Proxies.shared
+    @State private var showProxies = false
     @State private var confirmDelete = false
     @State private var showAbout = false
 
@@ -353,6 +363,20 @@ struct SettingsPage: View {
                         WKCleaner.clear { flash(t("تم المسح", "Cleared")); Browser.shared.goHome() }
                     }
                 }
+                Section(t("المتصفح", "Browser")) {
+                    Picker(t("صفحة البداية", "Start page"), selection: $browserHome) {
+                        Text("Google").tag("https://www.google.com/")
+                        Text("DuckDuckGo").tag("https://duckduckgo.com/")
+                        Text("Bing").tag("https://www.bing.com/")
+                    }
+                    Button { showProxies = true } label: {
+                        LabeledContent(t("🛡 البروكسي (فتح المواقع المحجوبة)", "🛡 Proxy (open blocked sites)"),
+                                       value: proxies.mode == "always" ? t("دائماً", "Always") : proxies.mode == "off" ? t("مطفّأ", "Off") : t("تلقائي", "Automatic"))
+                    }.tint(.white)
+                    Button(t("مسح بيانات المتصفح", "Clear browser data")) {
+                        WebBrowser.shared.clearData { flash(t("تم المسح", "Cleared")) }
+                    }
+                }
                 Section(t("الملفات", "Files")) {
                     LabeledContent(t("المساحة المستخدمة", "Space used"), value: dl.usedSpace)
                     Button(t("فتح مجلد الملفات", "Open the files folder")) {
@@ -369,6 +393,7 @@ struct SettingsPage: View {
                 Button(t("حذف الكل", "Delete all"), role: .destructive) { dl.deleteAll(); flash(t("تم الحذف", "Deleted")) }
             }
             .sheet(isPresented: $showAbout) { AboutView() }
+            .sheet(isPresented: $showProxies) { ProxySheet(pageURL: WebBrowser.shared.url) }
         }
     }
 }

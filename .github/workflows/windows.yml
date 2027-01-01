@@ -634,6 +634,11 @@ jobs:
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab files ; sleep 4 ; adb exec-out screencap -p > shots/ar-2-files.png
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab settings ; sleep 3 ; adb exec-out screencap -p > shots/ar-3-settings.png
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab youtube ; sleep 8 ; adb exec-out screencap -p > shots/ar-4-youtube.png
+            # the browser, and its proxy window after getting and testing new proxies (fastest first)
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es tab browser ; sleep 12 ; adb exec-out screencap -p > shots/ar-5-browser.png
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --ez proxies true ; sleep 100 ; adb exec-out screencap -p > shots/ar-6-proxies.png
+            adb shell input keyevent KEYCODE_BACK ; sleep 1
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es open "https://1337x.to/" ; sleep 25 ; adb exec-out screencap -p > shots/ar-7-site-via-proxy.png
             # the car app on a car-sized wide screen (1024x600, like a head unit)
             adb shell cmd locale set-app-locales com.ibrata2.ibradm.car --locales ar-IQ || true
             adb install -r -g apk/test-car-x86_64.apk
@@ -710,11 +715,15 @@ jobs:
           # the question the first launch left on the screen
           xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
           xcrun simctl shutdown "$dev"; xcrun simctl boot "$dev"; xcrun simctl bootstatus "$dev" -b
-          for p in downloader files settings youtube; do
+          for p in downloader files settings youtube browser; do
             xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
             xcrun simctl launch "$dev" com.ibrata2.ibradm -noNotifyPrompt YES -tab $p -AppleLanguages "(ar)" -AppleLocale ar_IQ; sleep 8
             xcrun simctl io "$dev" screenshot ../../build/ios-shots/ar-$p.png
           done
+          # the browser's proxy window after getting and testing new proxies (fastest first)
+          xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
+          xcrun simctl launch "$dev" com.ibrata2.ibradm -noNotifyPrompt YES -tab browser -proxies YES -AppleLanguages "(ar)" -AppleLocale ar_IQ; sleep 100
+          xcrun simctl io "$dev" screenshot ../../build/ios-shots/ar-proxies.png
           xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
           xcrun simctl launch "$dev" com.ibrata2.ibradm -download "https://www.youtube.com/watch?v=jNQXAC9IVRw" -mode audio; sleep 60
           xcrun simctl io "$dev" screenshot ../../build/ios-shots/3-audio.png
