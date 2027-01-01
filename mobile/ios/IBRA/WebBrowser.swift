@@ -35,8 +35,10 @@ final class Proxies: ObservableObject {
     private let d = UserDefaults.standard
 
     private init() {
-        mode = d.string(forKey: "proxyMode") ?? "auto"
-        picked = d.string(forKey: "proxyPicked")
+        // set straight into the stored values: the setters would tell the browser, which asks this object back
+        // while it is still being made (the app stopped at its start)
+        _mode = Published(initialValue: UserDefaults.standard.string(forKey: "proxyMode") ?? "auto")
+        _picked = Published(initialValue: UserDefaults.standard.string(forKey: "proxyPicked"))
         if let data = d.data(forKey: "proxyItems"), let saved = try? JSONDecoder().decode([Item].self, from: data) { items = saved }
         blocked = Set(d.stringArray(forKey: "proxyBlocked") ?? [])
     }
