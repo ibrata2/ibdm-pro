@@ -695,6 +695,8 @@ jobs:
           xcrun simctl launch "$dev" com.ibrata2.ibradm; sleep 10
           mkdir -p ../../build/ios-shots
           xcrun simctl io "$dev" screenshot ../../build/ios-shots/1-start.png
+          # the app stopped at its start? its crash report (the build log keeps it)
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/IBRA* 2>/dev/null | head -1); do echo "== crash: $f"; head -120 "$f" | tee ../../build/ios-shots/crash.txt; done
           # real downloads: a direct file, a YouTube video and a YouTube audio
           xcrun simctl terminate "$dev" com.ibrata2.ibradm || true
           xcrun simctl launch "$dev" com.ibrata2.ibradm -download "https://github.com/ibrata2/ibdm-pro/raw/main/assets/ibdm-512.png" -mode video; sleep 20
