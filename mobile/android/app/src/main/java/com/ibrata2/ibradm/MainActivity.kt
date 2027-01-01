@@ -245,7 +245,7 @@ class MainActivity : Activity() {
         bar.addView(icon("⟳") { browser.reload() })
         address = EditText(this).apply {
             hint = L.t("ابحث أو اكتب رابط", "Search or type a link"); setHintTextColor(muted); setTextColor(ink); textSize = 14f; isSingleLine = true
-            inputType = InputType.TYPE_TEXT_VARIATION_URI; imeOptions = EditorInfo.IME_ACTION_GO; textDirection = View.TEXT_DIRECTION_LOCALE
+            inputType = InputType.TYPE_TEXT_VARIATION_URI; imeOptions = EditorInfo.IME_ACTION_GO; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             background = round(bg, 18, line); setPadding(dp(12), dp(8), dp(12), dp(8)); setSelectAllOnFocus(true)
             setOnEditorActionListener { t, _, _ ->
                 browser.go(t.text.toString()); t.clearFocus()
@@ -292,7 +292,7 @@ class MainActivity : Activity() {
         fun row(title: String, value: String, color: Int = ink, click: (() -> Unit)?) = col.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = round(card, 12, line); setPadding(dp(12), dp(10), dp(12), dp(10))
             addView(text(title, 14f, ink), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(text(value, 13f, color, true))
+            addView(text(value, 13f, color, true), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) })
             if (click != null) { isClickable = true; setOnClickListener { click() } }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
 
