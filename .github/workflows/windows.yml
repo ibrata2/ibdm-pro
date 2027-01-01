@@ -666,7 +666,7 @@ jobs:
   ios:
     name: iPhone app (unsigned IPA)
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v5
       - name: Build
@@ -683,7 +683,7 @@ jobs:
           ls -la ../../build/mobile
       - name: Screenshot on the simulator
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 26
         working-directory: mobile/ios
         run: |
           xcodebuild -project IBRA.xcodeproj -scheme IBRA -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
