@@ -534,8 +534,8 @@ class MainActivity : Activity() {
     private fun handle(intent: Intent?) {
         if (intent == null) return
         when (intent.getStringExtra("tab")) { "youtube" -> show(0); "browser" -> show(WEB); "downloader" -> show(DL); "files" -> show(FILES); "settings" -> show(SET) }
-        intent.getStringExtra("open")?.let { show(WEB); browser.start(); browser.go(it) }
         intent.getStringExtra("proxyMode")?.let { Proxies.mode = it } // the build's test: "always"
+        intent.getStringExtra("open")?.let { show(WEB); browser.start(); browser.go(it) }
         if (intent.getBooleanExtra("proxies", false)) { show(WEB); proxyDialog() }
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.dataString ?: return
         val url = Regex("https?://\\S+").find(shared)?.value ?: return
