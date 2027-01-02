@@ -79,11 +79,22 @@ object Proxies {
 
     fun isBlocked(url: String?) = host(url)?.let { it in blocked } == true
 
+    /** The browser is on a page that opens through the proxy: then ALL of that page goes through it — its videos
+     *  and pictures often come from other sites (which are blocked too), not only the page itself. */
+    @Volatile var pageProxied = false
+        private set
+
+    /** The browser tells which page it is opening (before it loads). */
+    fun page(url: String?) {
+        val on = mode == ALWAYS || (mode == AUTO && isBlocked(url))
+        if (on != pageProxied) { pageProxied = on; apply() }
+    }
+
     /** Sends this site (and its sub-sites) through the proxy from now on. */
     fun markBlocked(url: String?): Boolean {
         val h = host(url) ?: return false
         if (!blocked.add(h)) return false
-        save(); apply(); return true
+        save(); page(url); apply(); return true
     }
 
     fun unmark(url: String?) { host(url)?.let { if (blocked.remove(it)) { save(); apply() } } }
@@ -128,13 +139,13 @@ object Proxies {
         val ctl = ProxyController.getInstance()
         val proxy = current
         val reverse = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE_REVERSE_BYPASS)
-        val use = proxy != null && when (mode) { ALWAYS -> true; AUTO -> blocked.isNotEmpty(); else -> false }
+        val use = proxy != null && when (mode) { ALWAYS -> true; AUTO -> blocked.isNotEmpty() || pageProxied; else -> false }
         val done = Runnable { }
         val run = java.util.concurrent.Executor { it.run() }
         try {
             if (!use) { ctl.clearProxyOverride(run, done); return }
             val b = ProxyConfig.Builder().addProxyRule(proxy!!)
-            if (mode == AUTO && reverse) {
+            if (mode == AUTO && reverse && !pageProxied) {
                 // only the blocked sites go through the proxy
                 b.setReverseBypassEnabled(true)
                 blocked.forEach { b.addBypassRule(it); b.addBypassRule("*.$it") }

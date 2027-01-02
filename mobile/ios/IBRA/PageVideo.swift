@@ -80,6 +80,12 @@ enum PageVideo {
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
+        if !Downloader.jobProxy.isEmpty {
+            // a download from a blocked site: its page opens through the browser's proxy too
+            let store = WKWebsiteDataStore.nonPersistent()
+            store.proxyConfigurations = Downloader.jobProxy
+            cfg.websiteDataStore = store
+        }
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: cfg)
         web.customUserAgent = Downloader.userAgent
         web.alpha = 0.01

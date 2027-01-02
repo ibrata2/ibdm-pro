@@ -639,6 +639,9 @@ jobs:
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --ez proxies true ; sleep 100 ; adb exec-out screencap -p > shots/ar-6-proxies.png
             adb shell input keyevent KEYCODE_BACK ; sleep 1
             adb shell am start -n com.ibrata2.ibradm/.MainActivity --es open "https://1337x.to/" ; sleep 25 ; adb exec-out screencap -p > shots/ar-7-site-via-proxy.png
+            # a video page with everything through the proxy (as on a blocked site): the video plays, and it downloads through the proxy
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es proxyMode always --es open "https://www.w3schools.com/html/html5_video.asp" ; sleep 30 ; adb exec-out screencap -p > shots/ar-8-video-via-proxy.png
+            adb shell am start -n com.ibrata2.ibradm/.MainActivity --es proxyMode auto ; sleep 2
             # the car app on a car-sized wide screen (1024x600, like a head unit)
             adb shell cmd locale set-app-locales com.ibrata2.ibradm.car --locales ar-IQ || true
             adb install -r -g apk/test-car-x86_64.apk

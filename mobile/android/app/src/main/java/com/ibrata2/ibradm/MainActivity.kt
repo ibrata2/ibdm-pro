@@ -174,7 +174,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(L.t("تحميل الملف", "Download the file")).setMessage(name)
             .setPositiveButton(L.t("⬇ تحميل", "⬇ Download")) { _, _ ->
-                Downloads.add(this, Job(url = url, mode = "best"))
+                Downloads.add(this, Job(url = url, mode = "best", proxy = Proxies.pageProxied))
                 DownloadService.start(this)
                 toast(L.t("بدأ التحميل — شوفه بـ «ملفاتي»", "Download started — see “My files”"))
             }.setNegativeButton(L.t("إلغاء", "Cancel"), null).show()
@@ -186,7 +186,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(title)
             .setItems(names) { _, w ->
-                Downloads.add(this, Job(url = url, mode = keys[w]))
+                Downloads.add(this, Job(url = url, mode = keys[w], proxy = tab == WEB && Proxies.pageProxied))
                 DownloadService.start(this)
                 toast(L.t("بدأ التحميل — شوفه بـ «ملفاتي»", "Download started — see “My files”"))
             }.show()
@@ -535,6 +535,7 @@ class MainActivity : Activity() {
         if (intent == null) return
         when (intent.getStringExtra("tab")) { "youtube" -> show(0); "browser" -> show(WEB); "downloader" -> show(DL); "files" -> show(FILES); "settings" -> show(SET) }
         intent.getStringExtra("open")?.let { show(WEB); browser.start(); browser.go(it) }
+        intent.getStringExtra("proxyMode")?.let { Proxies.mode = it } // the build's test: "always"
         if (intent.getBooleanExtra("proxies", false)) { show(WEB); proxyDialog() }
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.dataString ?: return
         val url = Regex("https?://\\S+").find(shared)?.value ?: return

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Network
 import Photos
 import SwiftLAME
 import UIKit
@@ -21,6 +22,8 @@ struct Job: Identifiable, Codable, Equatable {
     var detail = ""
     var file: String?           // the name of the file in the app's folder (Files → On My iPhone → IBRA)
     var error: String?
+    /// From a page that opened through the browser's proxy: everything of this download goes through it too.
+    var proxy: Bool?
     var isVideo: Bool { ["mp4", "mov", "m4v"].contains((file as NSString?)?.pathExtension.lowercased() ?? "") }
     /// Plays in the app's player (picture and/or sound).
     var isAudio: Bool { ["m4a", "mp3", "aac", "wav", "opus", "ogg"].contains((file as NSString?)?.pathExtension.lowercased() ?? "") }
@@ -54,8 +57,8 @@ final class Downloader: NSObject, ObservableObject {
         pump()
     }
 
-    func add(_ url: String, mode: String) {
-        jobs.insert(Job(url: url, mode: mode), at: 0)
+    func add(_ url: String, mode: String, proxy: Bool = false) {
+        jobs.insert(Job(url: url, mode: mode, proxy: proxy ? true : nil), at: 0)
         save()
         pump()
     }
@@ -95,12 +98,16 @@ final class Downloader: NSObject, ObservableObject {
     }
 
     /// The connections again when the browser's proxy changed (a blocked site downloads through the proxy too).
-    private func freshSession() {
-        let stamp = Proxies.shared.stamp
+    /// The proxy settings of the download that is running (PageVideo's hidden browser uses them too).
+    static var jobProxy: [ProxyConfiguration] = []
+
+    private func freshSession(all: Bool = false) {
+        let stamp = Proxies.shared.stamp * 2 + (all ? 1 : 0)
         guard stamp != sessionStamp else { return }
         sessionStamp = stamp
         session?.finishTasksAndInvalidate()
-        let proxy = Proxies.shared.configurations()
+        let proxy = all ? Proxies.shared.allConfigurations() : Proxies.shared.configurations()
+        Downloader.jobProxy = all ? proxy : []
         let c = URLSessionConfiguration.default
         c.proxyConfigurations = proxy
         session = URLSession(configuration: c, delegate: self, delegateQueue: .main)
@@ -113,7 +120,7 @@ final class Downloader: NSObject, ObservableObject {
 
     private func pump() {
         guard running == nil, let next = jobs.last(where: { $0.status == .waiting }) else { return }
-        freshSession()
+        freshSession(all: next.proxy == true)
         running = next.id
         update(next.id) { $0.status = .running; $0.progress = 0; $0.detail = t("جاري البحث عن الملف…", "Looking for the file…") }
         // Leaving the app doesn't stop the download at once (iOS gives it time; while something plays in the app's

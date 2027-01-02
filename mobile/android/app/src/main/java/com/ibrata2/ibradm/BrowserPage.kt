@@ -49,9 +49,16 @@ class BrowserPage(
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
-                return !(u.scheme == "http" || u.scheme == "https") // app links (intent://, market://…) are not opened
+                if (!(u.scheme == "http" || u.scheme == "https")) return true // app links (intent://, market://…) are not opened
+                if (request.isForMainFrame && Proxies.mode == Proxies.AUTO) {
+                    val was = Proxies.pageProxied
+                    Proxies.page(u.toString())
+                    // the way through changed (blocked site ↔ open site): load it again once the proxy is set
+                    if (was != Proxies.pageProxied) { view.postDelayed({ view.loadUrl(u.toString()) }, 300); return true }
+                }
+                return false
             }
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { onUrl(url) }
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { Proxies.page(url); onUrl(url) }
             override fun onPageFinished(view: WebView, url: String?) {
                 if (url != null && url == lastFailed) return
                 retries = 0; onUrl(url)
@@ -116,7 +123,9 @@ class BrowserPage(
             !t.contains(' ') && Regex("^[\\w\\-]+(\\.[\\w\\-]+)+(:\\d+)?(/.*)?$").matches(t) -> "https://$t"
             else -> "https://www.google.com/search?q=" + Uri.encode(t)
         }
-        web.loadUrl(url)
+        val was = Proxies.pageProxied
+        Proxies.page(url)
+        if (was != Proxies.pageProxied) web.postDelayed({ web.loadUrl(url) }, 300) else web.loadUrl(url)
     }
 
     fun reload() { retries = 0; web.reload() }

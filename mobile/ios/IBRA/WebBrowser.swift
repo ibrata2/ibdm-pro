@@ -72,7 +72,7 @@ final class Proxies: ObservableObject {
 
     @discardableResult func markBlocked(_ url: URL?) -> Bool {
         guard let h = Proxies.host(url), !blocked.contains(h) else { return false }
-        blocked.insert(h); save(); changed(); return true
+        blocked.insert(h); save(); changed(); page(url); return true
     }
 
     func unmark(_ url: URL?) { if let h = Proxies.host(url), blocked.remove(h) != nil { save(); changed() } }
@@ -108,8 +108,26 @@ final class Proxies: ObservableObject {
     }
 
     /// The proxy settings for the browser tab and for downloads (auto: only the blocked sites use it).
+    /// The browser is on a page that opens through the proxy: then ALL of that page goes through it — its videos and
+    /// pictures often come from other sites (which are blocked too), not only the page itself.
+    private(set) var pageProxied = false
+
+    /// The browser tells which page it is about to open.
+    func page(_ url: URL?) {
+        let on = mode == "always" || (mode == "auto" && isBlocked(url))
+        if on != pageProxied { pageProxied = on; changed() }
+    }
+
+    /// Everything through the proxy (YouTube left out): a page that opened through it, and its downloads.
+    func allConfigurations() -> [ProxyConfiguration] {
+        guard let c = current, var p = Proxies.endpoint(c) else { return [] }
+        p.excludedDomains = ["youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com", "youtu.be"]
+        return [p]
+    }
+
     func configurations() -> [ProxyConfiguration] {
         guard let c = current, var p = Proxies.endpoint(c) else { return [] }
+        if pageProxied { return allConfigurations() }
         switch mode {
         case "always":
             p.excludedDomains = ["youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com", "youtu.be"]
@@ -342,7 +360,10 @@ final class WebBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let s = action.request.url?.scheme?.lowercased() else { return .allow }
-        return ["http", "https", "about", "data", "blob"].contains(s) ? .allow : .cancel // app links are not opened
+        guard ["http", "https", "about", "data", "blob"].contains(s) else { return .cancel } // app links are not opened
+        // a page of a blocked site: all of it (videos from other sites too) through the proxy, set before it loads
+        if action.targetFrame?.isMainFrame ?? true, s == "http" || s == "https" { Proxies.shared.page(action.request.url) }
+        return .allow
     }
 
     /// Links that open a new window open here instead.

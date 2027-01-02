@@ -27,6 +27,8 @@ class Job(
     var mime: String? = null,
     var error: String? = null,
     val added: Long = System.currentTimeMillis(),
+    /** From a page that opened through the browser's proxy: everything of this download goes through it too. */
+    val proxy: Boolean = false,
 ) {
     companion object {
         const val WAITING = "waiting"
@@ -39,7 +41,7 @@ class Job(
             id = o.getString("id"), url = o.getString("url"), mode = o.optString("mode", "best"),
             title = o.optString("title"), status = o.optString("status", FAILED), progress = o.optDouble("progress", 0.0).toFloat(),
             detail = o.optString("detail"), uri = o.optString("uri").ifEmpty { null }, mime = o.optString("mime").ifEmpty { null },
-            error = o.optString("error").ifEmpty { null }, added = o.optLong("added"),
+            error = o.optString("error").ifEmpty { null }, added = o.optLong("added"), proxy = o.optBoolean("proxy"),
         )
     }
 
@@ -48,7 +50,7 @@ class Job(
     fun json() = JSONObject().apply {
         put("id", id); put("url", url); put("mode", mode); put("title", title); put("status", status)
         put("progress", progress.toDouble()); put("detail", detail); put("uri", uri ?: ""); put("mime", mime ?: "")
-        put("error", error ?: ""); put("added", added)
+        put("error", error ?: ""); put("added", added); put("proxy", proxy)
     }
 }
 

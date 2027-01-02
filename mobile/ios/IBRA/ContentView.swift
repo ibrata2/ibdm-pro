@@ -27,7 +27,7 @@ struct ContentView: View {
             .tabItem { Label("YouTube", systemImage: "play.rectangle.fill") }.tag(0)
 
             WebTab { link, mode in
-                dl.add(link, mode: mode)
+                dl.add(link, mode: mode, proxy: Proxies.shared.pageProxied)
                 flash(t("بدأ التحميل — شوفه بـ «ملفاتي»", "Download started — see “My files”"))
             }
             .tabItem { Label(t("المتصفح", "Browser"), systemImage: "globe") }.tag(4)

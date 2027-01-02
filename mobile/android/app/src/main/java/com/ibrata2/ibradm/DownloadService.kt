@@ -83,7 +83,7 @@ class DownloadService : Service() {
         val dir = File(cacheDir, "jobs/${job.id}").apply { deleteRecursively(); mkdirs() }
         val req = YoutubeDLRequest(job.url).apply {
             addOption("--no-playlist")
-            Proxies.forUrl(job.url)?.let { addOption("--proxy", "http://$it") } // a blocked site: through the browser's proxy
+            (if (job.proxy) Proxies.current else Proxies.forUrl(job.url))?.let { addOption("--proxy", "http://$it") } // a blocked site: through the browser's proxy
             addOption("--no-mtime")
             addOption("--newline")
             addOption("-N", Prefs.connections.toString()) // streams (Dailymotion, Instagram…) come in pieces: 4 at a time
