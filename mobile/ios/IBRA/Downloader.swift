@@ -47,7 +47,7 @@ final class Downloader: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        freshSession()
+        session = URLSession(configuration: .default, delegate: self, delegateQueue: .main) // the proxy is looked at when a download starts
         if let data = try? Data(contentsOf: listFile), let saved = try? JSONDecoder().decode([Job].self, from: data) {
             jobs = saved.map { var j = $0; if j.status == .running { j.status = .waiting }; return j }
         }

@@ -393,7 +393,7 @@ struct SettingsPage: View {
                 Button(t("حذف الكل", "Delete all"), role: .destructive) { dl.deleteAll(); flash(t("تم الحذف", "Deleted")) }
             }
             .sheet(isPresented: $showAbout) { AboutView() }
-            .sheet(isPresented: $showProxies) { ProxySheet(pageURL: WebBrowser.shared.url) }
+            .sheet(isPresented: $showProxies) { ProxySheet(pageURL: WebBrowser.made?.url) }
         }
     }
 }

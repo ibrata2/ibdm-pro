@@ -686,12 +686,12 @@ jobs:
         timeout-minutes: 26
         working-directory: mobile/ios
         run: |
-          xcodebuild -project IBRA.xcodeproj -scheme IBRA -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+          xcodebuild -project IBRA.xcodeproj -scheme IBRA -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO build | xcpretty
           dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
           echo "simulator: $dev"
           xcrun simctl bootstatus "$dev" -b
-          xcrun simctl install "$dev" simbuild/Build/Products/Debug-iphonesimulator/IBRA.app
+          xcrun simctl install "$dev" simbuild/Build/Products/Release-iphonesimulator/IBRA.app
           xcrun simctl launch "$dev" com.ibrata2.ibradm; sleep 10
           mkdir -p ../../build/ios-shots
           xcrun simctl io "$dev" screenshot ../../build/ios-shots/1-start.png

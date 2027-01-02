@@ -55,7 +55,7 @@ final class Proxies: ObservableObject {
         d.set(Array(blocked), forKey: "proxyBlocked")
     }
 
-    private func changed() { stamp += 1; WebBrowser.shared.applyProxy() }
+    private func changed() { stamp += 1; WebBrowser.made?.applyProxy() } // only a browser that is already open
 
     static func host(_ url: URL?) -> String? {
         guard var h = url?.host?.lowercased() else { return nil }
@@ -213,7 +213,12 @@ final class Proxies: ObservableObject {
 /// the proxy. It keeps its own cookies and site data (apart from the YouTube tab).
 @MainActor
 final class WebBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    static let shared = WebBrowser()
+    /// Made the first time the browser tab is opened (nothing of it at the app's start).
+    static var made: WebBrowser?
+    static var shared: WebBrowser {
+        if let b = made { return b }
+        let b = WebBrowser(); made = b; return b
+    }
     static var home: String { UserDefaults.standard.string(forKey: "browserHome") ?? "https://www.google.com/" }
 
     @Published var canGoBack = false
@@ -231,11 +236,8 @@ final class WebBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var started = false
 
     override init() {
-        // its own storage, so the proxy is used by this tab only
-        let id = UUID(uuidString: UserDefaults.standard.string(forKey: "browserStore") ?? "") ?? {
-            let u = UUID(); UserDefaults.standard.set(u.uuidString, forKey: "browserStore"); return u
-        }()
-        store = WKWebsiteDataStore(forIdentifier: id)
+        // the app's usual web storage (in "auto" only the blocked sites use the proxy; "always" leaves YouTube out)
+        store = WKWebsiteDataStore.default()
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = store
         cfg.allowsInlineMediaPlayback = true
@@ -361,7 +363,17 @@ private struct WebBrowserView: UIViewRepresentable {
 }
 
 /// The browser tab: back, forward, the address (search or link), 🛡 proxy, download, home — above the page.
+/// The browser tab: the browser itself is made only when the tab is first opened.
 struct WebTab: View {
+    let download: (String, String) -> Void
+    @State private var open = false
+    var body: some View {
+        if open { WebTabPage(download: download) }
+        else { Color.black.onAppear { open = true } }
+    }
+}
+
+private struct WebTabPage: View {
     @ObservedObject var browser = WebBrowser.shared
     @ObservedObject var proxies = Proxies.shared
     let download: (String, String) -> Void
