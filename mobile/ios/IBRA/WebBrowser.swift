@@ -413,7 +413,10 @@ private struct WebTabPage: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(Color(white: 0.08))
             ProgressView(value: browser.progress).tint(red).frame(height: 2).opacity(browser.loading ? 1 : 0)
-            WebBrowserView().ignoresSafeArea(edges: .bottom)
+            WebBrowserView()
+                // the page ends above the tab buttons, and the buttons get a solid background (a white page showed through them)
+                .toolbarBackground(.visible, for: .tabBar)
+                .toolbarBackground(Color(white: 0.07), for: .tabBar)
         }
         .overlay(alignment: .bottom) {
             if let n = browser.note {

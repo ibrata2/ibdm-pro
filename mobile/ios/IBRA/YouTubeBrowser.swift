@@ -137,7 +137,10 @@ struct YouTubeTab: View {
             .font(.title3).tint(.white)
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(Color(white: 0.08))
-            BrowserView().ignoresSafeArea(edges: .bottom)
+            BrowserView()
+                // the page ends above the tab buttons, and the buttons get a solid background (a white page showed through them)
+                .toolbarBackground(.visible, for: .tabBar)
+                .toolbarBackground(Color(white: 0.07), for: .tabBar)
         }
     }
 }
